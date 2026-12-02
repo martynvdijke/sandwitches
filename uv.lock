@@ -169,7 +169,7 @@ wheels = [
 
 [[package]]
 name = "sandwitches"
-version = "3.20.15"
+version = "3.20.16"
 source = { virtual = "." }
 
 [package.dev-dependencies]
