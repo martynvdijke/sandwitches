@@ -1,3 +1,10 @@
+# [3.21.0](https://github.com/martynvdijke/sandwitches/compare/v3.20.17...v3.21.0) (2026-12-07)
+
+
+### Features
+
+* **trmnl:** polish plugin metadata and layout ([b658da8](https://github.com/martynvdijke/sandwitches/commit/b658da8ec58ff68997da73bd8c892515fa0dfb3a))
+
 ## [3.20.17](https://github.com/martynvdijke/sandwitches/compare/v3.20.16...v3.20.17) (2026-12-07)
 
 
