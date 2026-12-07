@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="SW">
-  <rect x="1" y="1" width="62" height="62" rx="13" fill="#FDFBF5" stroke="#0B0B0C" stroke-width="2"/>
-  <text x="32" y="40" text-anchor="middle" font-family="ui-monospace,monospace" font-size="24" font-weight="700" fill="#0B0B0C">SW</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" aria-label="SW" role="img" viewBox="0 0 64 64"><rect width="62" height="62" x="1" y="1" fill="#FDFBF5" stroke="#0B0B0C" stroke-width="2" rx="13"/><text x="32" y="40" fill="#0B0B0C" font-family="ui-monospace,monospace" font-size="24" font-weight="700" text-anchor="middle">SW</text></svg>
