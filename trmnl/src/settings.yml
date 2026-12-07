@@ -33,9 +33,9 @@ oauth_fixed_expiry_ms: ''
 custom_fields:
 - keyname: bio
   name: About This Plugin
-  category: entertainment
+  category: life
   field_type: author_bio
-  description: Don't know what to make for lunch ? Be insipred by these daily sandwitches curtesey of my girlfriend.
+  description: "Never stare blankly into the fridge at lunchtime again. This plugin shows the daily sandwich idea from a self-hosted Sandwitches site, with the name, ingredients, and a short description. Layouts adapt to full, half, and quadrant screens, and the plugin refreshes daily. It is a light-hearted kitchen display for households that want a rotating lunch suggestion, and it shows a clear offline state when the site cannot be reached."
   github_url: https://github.com/martynvdijke/sandwitches
   learn_more_url: https://sandwitches.vandijke.xyz/
   email_address: martyn@vandijke.xyz
