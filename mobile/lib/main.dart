@@ -4,7 +4,6 @@ import 'package:cookie_jar/cookie_jar.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'app.dart';
 import 'core/config.dart';
 import 'core/providers.dart';
@@ -22,27 +21,39 @@ Future<void> main() async {
     debugPrint('Firebase is not configured; push notifications are off: $e');
   }
 
-  // PersistCookieJar defaults to a relative `.cookies` directory, which is
-  // read-only on Android and makes every request fail while loading cookies.
-  final supportDir = await getApplicationSupportDirectory();
-  final cookieJar = PersistCookieJar(
-    storage: FileStorage('${supportDir.path}/cookies'),
+  // Resolve the saved server URL before the first frame so no provider is ever
+  // built (and no request issued) against kDefaultBaseUrl while a stored URL
+  // exists. Failures fall back to onboarding behaviour.
+  final storage = AppStorage();
+  String? storedBaseUrl;
+  try {
+    final raw = (await storage.getBaseUrl())?.trim();
+    if (raw != null && raw.isNotEmpty) {
+      storedBaseUrl = raw.endsWith('/')
+          ? raw.substring(0, raw.length - 1)
+          : raw;
+    }
+  } catch (e) {
+    debugPrint('Could not read saved server URL: $e');
+  }
+
+  // Cookies are kept in secure storage, not plaintext files in app-private
+  // storage.
+  final cookieJar = PersistCookieJar(storage: const SecureCookieStorage());
+
+  // Telemetry reports to the instance the user actually talks to. Never blocks
+  // the first frame.
+  unawaited(
+    Telemetry.instance.startFromServer(storedBaseUrl ?? kDefaultBaseUrl),
   );
 
-  // Resolve the same persisted server URL the app uses so telemetry reports to
-  // the instance the user actually talks to. Never blocks the first frame.
-  unawaited(() async {
-    String baseUrl;
-    try {
-      baseUrl = await AppStorage().getBaseUrl() ?? kDefaultBaseUrl;
-    } catch (_) {
-      baseUrl = kDefaultBaseUrl;
-    }
-    await Telemetry.instance.startFromServer(baseUrl);
-  }());
-
-  runApp(ProviderScope(
-    overrides: [persistCookieJarProvider.overrideWithValue(cookieJar)],
-    child: const SandwitchesApp(),
-  ));
+  runApp(
+    ProviderScope(
+      overrides: [
+        persistCookieJarProvider.overrideWithValue(cookieJar),
+        baseUrlProvider.overrideWith((ref) => storedBaseUrl),
+      ],
+      child: const SandwitchesApp(),
+    ),
+  );
 }

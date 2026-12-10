@@ -32,7 +32,9 @@ void main() {
 
   Future<void> seedCookie() async {
     await jar.saveFromResponse(Uri.parse(base), [
-      Cookie(sessionCookieName, 'abc'),
+      // Deliberately not the server's historical cookie name: restore must not
+      // depend on any particular name.
+      Cookie('session_id', 'abc'),
     ]);
   }
 

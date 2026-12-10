@@ -11,11 +11,11 @@ class StartupResult {
   final StartupDestination destination;
 }
 
-const String sessionCookieName = 'sandwitches_session';
-
 /// Decides where the app should boot based on the saved server URL and the
-/// persisted session cookie. When the server cannot be reached, a stored
-/// session cookie is treated as a valid session so the app still opens offline.
+/// persisted cookie jar. When the server cannot be reached, any stored cookie
+/// for the host is treated as evidence of a session so the app still opens
+/// offline. We deliberately do not depend on a specific cookie name: the server
+/// may rename its session cookie without breaking restore.
 Future<StartupResult> resolveStartupDestination({
   required AppStorage storage,
   required PersistCookieJar cookieJar,
@@ -38,9 +38,7 @@ Future<StartupResult> resolveStartupDestination({
   try {
     await cookieJar.forceInit();
     final cookies = await cookieJar.loadForRequest(Uri.parse(baseUrl));
-    hasSessionCookie = cookies.any(
-      (c) => c.name == sessionCookieName && c.value.isNotEmpty,
-    );
+    hasSessionCookie = cookies.any((c) => c.value.isNotEmpty);
   } catch (_) {
     hasSessionCookie = false;
   }
