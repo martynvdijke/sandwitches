@@ -5,32 +5,14 @@ dark_mode: 'no'
 static_data: ''
 polling_verb: get
 framework_version: latest
-serverless_language:
-refresh_interval_floor:
+serverless_language: ''
+refresh_interval_floor: ''
 polling_url: "https://sandwitches.vandijke.xyz/api/v1/recipe-of-the-day\r\nhttps://sandwitches.vandijke.xyz/api/v1/users"
 polling_headers: ''
 polling_body: ''
 id: 247547
 oauth_enabled: 'false'
 oauth_pkce_enabled: 'no'
-oauth_authorize_url: ''
-oauth_token_url: ''
-oauth_scopes: ''
-oauth_scope_separator: ''
-oauth_refresh_url: ''
-oauth_auth_params: ''
-oauth_token_headers: ''
-oauth_token_site: ''
-oauth_token_params: ''
-oauth_token_request_auth_method: ''
-oauth_body_format: ''
-oauth_token_response_metadata: ''
-oauth_authorization_method: ''
-oauth_refresh_params: ''
-oauth_token_field_name: ''
-oauth_expiry_field_name: ''
-oauth_expiry_strategy: ''
-oauth_fixed_expiry_ms: ''
 custom_fields:
 - keyname: bio
   name: About This Plugin
@@ -47,5 +29,5 @@ custom_fields:
   placeholder: https://sandwitches.vandijke.xyz
   help_text: Please include http:// or https://
 name: Sandwitches
-description:
+description: ''
 refresh_interval: 1440
