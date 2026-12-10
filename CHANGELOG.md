@@ -1,3 +1,10 @@
+## [3.21.1](https://github.com/martynvdijke/sandwitches/compare/v3.21.0...v3.21.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **auth:** keep login across restarts and offline starts ([85a732a](https://github.com/martynvdijke/sandwitches/commit/85a732a7531dd944251b83e467eabee514b736e3))
+
 # [3.21.0](https://github.com/martynvdijke/sandwitches/compare/v3.20.17...v3.21.0) (2026-12-07)
 
 
