@@ -46,7 +46,6 @@ jobs:
     name: Publish to Google Play
     needs: check
     if: needs.check.outputs.configured == 'true'
-    continue-on-error: true
     runs-on: ubuntu-latest
     permissions:
       contents: read
