@@ -1,3 +1,10 @@
+## [3.21.3](https://github.com/martynvdijke/sandwitches/compare/v3.21.2...v3.21.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **play-store:** fail the release when the Play upload fails ([84380b2](https://github.com/martynvdijke/sandwitches/commit/84380b2a73ed862a201c4bc22b886bc3f9ef1cf7))
+
 ## [3.21.2](https://github.com/martynvdijke/sandwitches/compare/v3.21.1...v3.21.2) (2026-12-10)
 
 
