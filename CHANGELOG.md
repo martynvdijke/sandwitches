@@ -1,3 +1,10 @@
+## [3.21.4](https://github.com/martynvdijke/sandwitches/compare/v3.21.3...v3.21.4) (2026-12-11)
+
+
+### Bug Fixes
+
+* **play-store:** use the tracks input and publish to the closed testing track ([e69ed7b](https://github.com/martynvdijke/sandwitches/commit/e69ed7b1eb88897abc2dbfb1260aaebd4f02ab76))
+
 ## [3.21.3](https://github.com/martynvdijke/sandwitches/compare/v3.21.2...v3.21.3) (2026-12-11)
 
 
