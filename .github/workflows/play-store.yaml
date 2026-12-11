@@ -120,6 +120,6 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: ${{ vars.ANDROID_PACKAGE_NAME || 'xyz.vandijke.sandwitches' }}
           releaseFiles: mobile/build/app/outputs/bundle/release/app-release.aab
-          track: ${{ vars.GOOGLE_PLAY_TRACK || 'internal' }}
+          tracks: ${{ vars.GOOGLE_PLAY_TRACK || 'internal' }}
           status: ${{ vars.GOOGLE_PLAY_RELEASE_STATUS || 'completed' }}
           releaseName: ${{ inputs.version }}
