@@ -11,6 +11,7 @@ import '../../core/config.dart';
 import '../../core/models.dart';
 import '../../core/notifications.dart';
 import '../../core/providers.dart';
+import 'version_label.dart';
 
 /// Settings and legal actions. The privacy policy and terms are served by the
 /// configured Sandwitches instance, so a self-hosted deployment publishes its
@@ -304,6 +305,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           ..._notificationTiles(),
           const SizedBox(height: 24),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: VersionLabel(),
+          ),
         ],
       ),
     );
