@@ -1,14 +1,15 @@
 <div class="layout layout--col gap">
+{% assign base_url = trmnl.plugin_settings.custom_fields_values.url | default: 'https://sandwitches.vandijke.xyz' | append: '#' | replace: '/#', '' | remove: '#' %}
   <div class="grid grid--cols-1">
     <div class="item">
       <div class="meta"></div>
       <div class="content">
-        <span class="value value--large">{{ IDX_0.title }}</span>
+        <span class="value value--large lg:value--xxlarge">{{ IDX_0.title }}</span>
       </div>
     </div>
   </div>
   <div class="hr"></div>
-  <div class="grid grid--cols-2">
+  <div class="grid grid--cols-2 lg:portrait:grid--cols-1">
     <div class="col col--start gap">
       <div class="item">
         <div class="meta"></div>
@@ -21,7 +22,7 @@
           <div class="item">
             <div class="meta"></div>
             <div class="content">
-              <span class="label">Created by - {{ user.username }}</span>
+              <span class="label lg:label--large">Created by - {{ user.username }}</span>
             </div>
           </div>
         {% endif %}
@@ -29,7 +30,7 @@
       <div class="item">
         <div class="meta"></div>
         <div class="content">
-          <span class="label">
+          <span class="label lg:label--large">
             {%- assign fan_found = false -%}
             {%- for user in IDX_1.data -%}
               {%- if IDX_0.favorited_by contains user.id -%}
@@ -44,12 +45,12 @@
     </div>
 
     <div class="col col--center">
-      <img class="image image-dither rounded image-contain" height="325px" src="{{ trmnl.plugin_settings.custom_fields_values.url | default: 'https://sandwitches.vandijke.xyz' }}{{ IDX_0.image }}" />
+      <img class="image image-dither rounded image--contain w--full h--full" src="{{ base_url }}{{ IDX_0.image }}" />
     </div>
   </div>
 </div>
 
 <div class="title_bar">
-  <img width="60" src="{{ trmnl.plugin_settings.custom_fields_values.url | default: 'https://sandwitches.vandijke.xyz' }}/static/icons/icon.svg">
+  <img width="60" src="{{ base_url }}/static/icons/icon.svg">
   <span class="title">Sandwiches so good, they haunt you!</span>
 </div>

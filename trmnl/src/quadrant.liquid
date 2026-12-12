@@ -1,4 +1,5 @@
 <div class="layout layout--col gap">
+{% assign base_url = trmnl.plugin_settings.custom_fields_values.url | default: 'https://sandwitches.vandijke.xyz' | append: '#' | replace: '/#', '' | remove: '#' %}
   <div class="grid grid--cols-1">
     <div class="item">
       <div class="meta"></div>
@@ -12,7 +13,7 @@
     <div class="item">
       <div class="meta"></div>
       <div class="content">
-        <span class="label">Made by - {{ user.username }} </span>
+        <span class="label lg:label--large">Made by - {{ user.username }} </span>
       </div>
     </div>
     {% endif %}
@@ -22,14 +23,14 @@
     <div class="item">
       <div class="meta"></div>
       <div class="content">
-        <span class="label">Favourited by : {{ user.username }} </span>
+        <span class="label lg:label--large">Favourited by : {{ user.username }} </span>
       </div>
     </div>
     {% endif %}
   {% endfor %}
-  <img class="image image-dither image-contain rounded" src="{{ trmnl.plugin_settings.custom_fields_values.url | default: 'https://sandwitches.vandijke.xyz' }}{{ IDX_0.image }}" />
+  <img class="image image-dither image--contain rounded" src="{{ base_url }}{{ IDX_0.image }}" />
 </div>
 <div class="title_bar">
-  <img width="60" src="{{ trmnl.plugin_settings.custom_fields_values.url | default: 'https://sandwitches.vandijke.xyz' }}/static/icons/icon.svg">
+  <img width="60" src="{{ base_url }}/static/icons/icon.svg">
   <span class="title">Sandwiches so good </span>
 </div>
