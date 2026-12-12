@@ -1,3 +1,10 @@
+# [3.22.0](https://github.com/martynvdijke/sandwitches/compare/v3.21.4...v3.22.0) (2026-12-12)
+
+
+### Features
+
+* **app:** show the app version in settings ([01bd05d](https://github.com/martynvdijke/sandwitches/commit/01bd05ddbe645905ff601b22d2f816e2c6072a45))
+
 ## [3.21.4](https://github.com/martynvdijke/sandwitches/compare/v3.21.3...v3.21.4) (2026-12-11)
 
 
