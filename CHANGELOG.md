@@ -1,3 +1,10 @@
+## [3.22.1](https://github.com/martynvdijke/sandwitches/compare/v3.22.0...v3.22.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **trmnl:** trim base URL and scale layouts for X ([2e39882](https://github.com/martynvdijke/sandwitches/commit/2e398824e7dcb9d544935de45fa62e118bf081f0))
+
 # [3.22.0](https://github.com/martynvdijke/sandwitches/compare/v3.21.4...v3.22.0) (2026-12-12)
 
 
