@@ -18,17 +18,18 @@
     </div>
     {% endif %}
   {% endfor %}
-  {% for user in IDX_1.data %}
-    {% if IDX_0.favorited_by contains user.id %}
-    <div class="item">
-      <div class="meta"></div>
-      <div class="content">
-        <span class="label lg:label--large">Favourited by : {{ user.username }} </span>
-      </div>
+  {%- capture fans --}{%- for user in IDX_1.data --}{%- if IDX_0.favorited_by contains user.id -%}{{ user.username }}|{%- endif -%}{%- endfor --}{%- endcapture --}
+  {% if fans != blank %}
+  <div class="item">
+    <div class="meta"></div>
+    <div class="content">
+      <span class="label lg:label--large" data-clamp="1">Fans: {{ fans | split: "|" | join: ", " }}</span>
     </div>
-    {% endif %}
-  {% endfor %}
-  <img class="image image-dither image--contain rounded" src="{{ base_url }}{{ IDX_0.image }}" />
+  </div>
+  {% endif %}
+  {% if IDX_0.image != blank %}
+  <img class="image image--cover image-dither rounded w--full grow h--min-0 hidden lg:block" src="{{ base_url }}{{ IDX_0.image }}" />
+  {% endif %}
 </div>
 <div class="title_bar">
   <img width="60" src="{{ base_url }}/static/icons/icon.svg">
