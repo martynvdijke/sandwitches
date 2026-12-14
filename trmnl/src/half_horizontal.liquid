@@ -11,7 +11,7 @@
       <div class="item">
         <div class="meta"></div>
         <div class="content">
-          <span class="value value--small">{{ IDX_0.description }}</span>
+          <span class="value value--small" data-clamp="1" data-clamp-lg="2">{{ IDX_0.description }}</span>
         </div>
       </div>
       {% for user in IDX_1.data %}
@@ -24,21 +24,22 @@
         </div>
         {% endif %}
       {% endfor %}
-      {% for user in IDX_1.data %}
-        {% if IDX_0.favorited_by contains user.id %}
-        <div class="item">
-          <div class="meta"></div>
-          <div class="content">
-            <span class="label lg:label--large">Favourited by : {{ user.username }} </span>
-          </div>
+      {%- assign fans = '' -%}{%- for user in IDX_1.data -%}{%- if IDX_0.favorited_by contains user.id -%}{%- assign fans = fans | append: user.username | append: '|' -%}{%- endif -%}{%- endfor -%}
+      {% if fans != blank %}
+      <div class="item">
+        <div class="meta"></div>
+        <div class="content">
+          <span class="label lg:label--large" data-clamp="1">Fans: {{ fans | split: "|" | join: ", " }}</span>
         </div>
-        {% endif %}
-      {% endfor %}
+      </div>
+      {% endif %}
     </div>
   </div>
+  {% if IDX_0.image != blank %}
   <div class="column">
-      <img class="image image--cover image-dither rounded" src="{{ base_url }}{{ IDX_0.image }}" />
-    </div>
+    <img class="image image--cover image-dither rounded" src="{{ base_url }}{{ IDX_0.image }}" />
+  </div>
+  {% endif %}
 </div>
 
 <div class="title_bar">

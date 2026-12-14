@@ -41,10 +41,10 @@ custom_fields:
   email_address: martyn@vandijke.xyz
 - keyname: url
   field_type: url
-  name: Addres of sandwitches instance
+  name: Address of your Sandwitches site
   description: URL
   placeholder: https://sandwitches.vandijke.xyz
   help_text: Please include http:// or https://
 name: Sandwitches
-description:
+description: Daily sandwich from your site
 refresh_interval: 1440

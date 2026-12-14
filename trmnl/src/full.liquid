@@ -9,7 +9,7 @@
     </div>
   </div>
   <div class="hr"></div>
-  <div class="grid grid--cols-2 lg:portrait:grid--cols-1">
+  <div class="grid {% if IDX_0.image != blank %}grid--cols-2 lg:portrait:grid--cols-1{% else %}grid--cols-1{% endif %}">
     <div class="col col--start gap">
       <div class="item">
         <div class="meta"></div>
@@ -27,26 +27,22 @@
           </div>
         {% endif %}
       {% endfor %}
+      {%- assign fans = '' -%}{%- for user in IDX_1.data -%}{%- if IDX_0.favorited_by contains user.id -%}{%- assign fans = fans | append: user.username | append: '|' -%}{%- endif -%}{%- endfor -%}
+      {% if fans != blank %}
       <div class="item">
         <div class="meta"></div>
         <div class="content">
-          <span class="label lg:label--large">
-            {%- assign fan_found = false -%}
-            {%- for user in IDX_1.data -%}
-              {%- if IDX_0.favorited_by contains user.id -%}
-                {{ user.username }}{% unless forloop.last %}, {% endunless %}
-                {%- assign fan_found = true -%}
-              {%- endif -%}
-            {%- endfor -%}
-            {%- if fan_found == false -%}No fans yet!{%- endif -%}
-          </span>
+          <span class="label lg:label--large" data-clamp="1">Fans: {{ fans | split: "|" | join: ", " }}</span>
         </div>
       </div>
+      {% endif %}
     </div>
 
+    {% if IDX_0.image != blank %}
     <div class="col col--center">
       <img class="image image-dither rounded image--contain w--full h--full" src="{{ base_url }}{{ IDX_0.image }}" />
     </div>
+    {% endif %}
   </div>
 </div>
 
