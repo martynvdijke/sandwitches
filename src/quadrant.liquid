@@ -18,7 +18,7 @@
     </div>
     {% endif %}
   {% endfor %}
-  {%- capture fans --}{%- for user in IDX_1.data --}{%- if IDX_0.favorited_by contains user.id -%}{{ user.username }}|{%- endif -%}{%- endfor --}{%- endcapture --}
+  {%- assign fans = '' -%}{%- for user in IDX_1.data -%}{%- if IDX_0.favorited_by contains user.id -%}{%- assign fans = fans | append: user.username | append: '|' -%}{%- endif -%}{%- endfor -%}
   {% if fans != blank %}
   <div class="item">
     <div class="meta"></div>
