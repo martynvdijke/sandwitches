@@ -1,10 +1,11 @@
+<div class="layout">
 <div class="columns">
 {% assign base_url = trmnl.plugin_settings.custom_fields_values.url | default: 'https://sandwitches.vandijke.xyz' | append: '#' | replace: '/#', '' | remove: '#' %}
   <div class="column">
     <div class="item">
       <div class="meta"></div>
       <div class="content">
-        <span class="value">{{ IDX_0.title }}</span>
+        <span class="value value--small lg:value--base">{{ IDX_0.title }}</span>
       </div>
     </div>
     <div class="col col--start gap">
@@ -40,6 +41,7 @@
     <img class="image image--cover image-dither rounded" src="{{ base_url }}{{ IDX_0.image }}" />
   </div>
   {% endif %}
+</div>
 </div>
 
 <div class="title_bar">
