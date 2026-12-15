@@ -1,3 +1,11 @@
+## [3.22.2](https://github.com/martynvdijke/sandwitches/compare/v3.22.1...v3.22.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **trmnl:** avoid capture tag in fans list ([081422e](https://github.com/martynvdijke/sandwitches/commit/081422ec25f67ce20c82f94047cf3b4c88e8ae57))
+* **trmnl:** wrap half horizontal in layout ([2d96b90](https://github.com/martynvdijke/sandwitches/commit/2d96b903140c406be74e3d1847ca900f6714581d))
+
 ## [3.22.1](https://github.com/martynvdijke/sandwitches/compare/v3.22.0...v3.22.1) (2026-12-12)
 
 
