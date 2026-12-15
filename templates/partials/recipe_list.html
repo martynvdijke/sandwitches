@@ -4,9 +4,13 @@
     <div class="large-space"></div>
     <i class="extra gray-text">no_food</i>
     <h5 class="gray-text">No sandwitches found.</h5>
-    <p>Be the first to create one!</p>
     {{ if .user }}
+    <p>Be the first to create one!</p>
     <a href="/dashboard/recipes/add" class="button primary round">Add Recipe</a>
+    {{ else }}
+    <p>Sign up to be the first to create one!</p>
+    <a href="/signup" class="button primary round">Sign up</a>
+    <a href="/" class="button border round">Browse recipes</a>
     {{ end }}
   </div>
 {{ else }}
@@ -27,7 +31,7 @@
              <form method="post" action="/recipes/favorite/{{ .ID }}" style="display:inline">
                 {{ $.csrf_token }}
                 {{ $fav := false }}{{ range .FavoritedBy }}{{ if eq .ID $.user.ID }}{{ $fav = true }}{{ end }}{{ end }}
-                <button type="submit" class="button circle transparent" title="{{ if $fav }}Remove from favourites{{ else }}Add to favourites{{ end }}">
+                <button type="submit" class="button circle transparent" title="{{ if $fav }}Remove from favourites{{ else }}Add to favourites{{ end }}" aria-label="{{ if $fav }}Remove from favourites{{ else }}Add to favourites{{ end }}">
                 <i class="{{ if $fav }}red-text{{ else }}black-text{{ end }}">
                     {{ if $fav }}favorite{{ else }}favorite_border{{ end }}
                 </i>
@@ -39,7 +43,7 @@
          <div class="absolute top right padding">
           <form action="/cart/add/{{ .ID }}" method="post" class="ml-1">
                {{ $.csrf_token }}
-               <button type="submit" class="button circle primary" title="Add to Cart">
+               <button type="submit" class="button circle primary" title="Add to Cart" aria-label="Add to Cart">
                  <i>add_shopping_cart</i>
                </button>
           </form>

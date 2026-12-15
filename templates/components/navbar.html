@@ -1,14 +1,14 @@
 {{ define "navbar" }}
 <nav class="top primary-container">
-    <button class="circle transparent large" onclick="ui('#menu')">
+    <button class="circle transparent large" onclick="ui('#menu')" aria-label="Open menu">
         <i>menu</i>
     </button>
     <a href="/" class="row align-center">
-        <img src="/static/icons/icon.svg" class="circle small">
+        <img src="/static/icons/icon.svg" class="circle small" alt="Sandwitches home">
     </a>
     <div class="max"></div>
     {{ if .user }}
-    <a href="/cart" class="button circle transparent">
+    <a href="/cart" class="button circle transparent" aria-label="Shopping cart" title="Shopping cart">
         <i>shopping_cart</i>
     </a>
     <a href="/profile">
@@ -18,10 +18,10 @@
         <div class="chip circle large primary-container">{{ first .user.Username }}</div>
         {{ end }}
     </a>
-    <a href="#" onclick="toggleEinkMode(); return false;" class="button circle transparent" title="Toggle E-Ink Mode">
+    <a href="#" onclick="toggleEinkMode(); return false;" class="button circle transparent" title="Toggle E-Ink Mode" aria-label="Toggle E-Ink Mode">
         <i>{{ if .eink_mode }}light_mode{{ else }}dark_mode{{ end }}</i>
     </a>
-    <a href="/settings">
+    <a href="/settings" aria-label="Settings" title="Settings">
         <i>account_circle</i>
     </a>
     {{ else }}

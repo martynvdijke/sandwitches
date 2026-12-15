@@ -11,7 +11,7 @@
 <td><a href="/recipes/{{ .Recipe.Slug }}">{{ .Recipe.Title }}</a></td>
 <td><form method="post" action="/cart/update/{{ .ID }}" style="display:flex;align-items:center;gap:4px">{{ $.csrf_token }}<input type="number" name="quantity" value="{{ .Quantity }}" min="0" style="width:60px" onchange="this.form.submit()"></form></td>
 <td>{{ printf "%.2f" .TotalPrice }} &euro;</td>
-<td><form method="post" action="/cart/remove/{{ .ID }}" style="display:inline">{{ $.csrf_token }}<button type="submit" class="button circle transparent"><i>delete</i></button></form></td>
+<td><form method="post" action="/cart/remove/{{ .ID }}" style="display:inline">{{ $.csrf_token }}<button type="submit" class="button circle transparent" aria-label="Remove item from cart" title="Remove item from cart"><i>delete</i></button></form></td>
 </tr>{{ end }}</tbody>
 </table>
 </div>
@@ -21,5 +21,8 @@
 </article>
 </div>
 </div>
-{{ else }}<p class="center-align">Your cart is empty.</p>{{ end }}
+{{ else }}<div class="center-align">
+<p>Your cart is empty.</p>
+<a href="/" class="button primary round">Browse recipes</a>
+</div>{{ end }}
 {{ template "tail" . }}
