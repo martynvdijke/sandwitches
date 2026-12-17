@@ -123,6 +123,32 @@ func main() {
 	}
 }
 
+// newSessionStore builds the signed-cookie session store. gin-contrib's cookie
+// store only updates the HTTP cookie options; the embedded gorilla CookieStore
+// keeps its securecookie codec at the default 30-day max age unless MaxAge is
+// applied as well. Without that, the signed value is rejected server-side after
+// 30 days even though the browser holds a longer-lived cookie.
+func newSessionStore(cfg *config.Config) sessions.Store {
+	sessionTTL := cfg.SessionTTL
+	if sessionTTL <= 0 {
+		sessionTTL = config.DefaultSessionTTL
+	}
+	sessionMaxAge := int(sessionTTL.Seconds())
+	store := cookie.NewStore([]byte(cfg.SecretKey))
+	if m, ok := store.(interface{ MaxAge(int) }); ok {
+		m.MaxAge(sessionMaxAge)
+	} else {
+		log.Printf("Warning: session store does not support MaxAge; signed session lifetime may be capped")
+	}
+	store.Options(sessions.Options{
+		Path:     "/",
+		MaxAge:   sessionMaxAge,
+		HttpOnly: true,
+		Secure:   !cfg.Debug,
+	})
+	return store
+}
+
 func setupRouter(cfg *config.Config, tel *telemetry.Telemetry) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	if cfg.Debug {
@@ -158,14 +184,11 @@ func setupRouter(cfg *config.Config, tel *telemetry.Telemetry) *gin.Engine {
 	}))
 	router.Use(gin.Recovery())
 
-	store := cookie.NewStore([]byte(cfg.SecretKey))
-	store.Options(sessions.Options{
-		Path:     "/",
-		MaxAge:   86400 * 30,
-		HttpOnly: true,
-		Secure:   !cfg.Debug,
-	})
-	router.Use(sessions.Sessions("sandwitches_session", store))
+	sessionTTL := cfg.SessionTTL
+	if sessionTTL <= 0 {
+		sessionTTL = config.DefaultSessionTTL
+	}
+	router.Use(sessions.Sessions("sandwitches_session", newSessionStore(cfg)))
 
 	router.SetFuncMap(template.FuncMap{
 		"add":      func(a, b int) int { return a + b },
@@ -324,6 +347,14 @@ func setupRouter(cfg *config.Config, tel *telemetry.Telemetry) *gin.Engine {
 	router.StaticFile("/favicon.ico", "static/icons/favicon.svg")
 
 	router.Use(middleware.OptionalAuth())
+	renewalInterval := sessionTTL / 4
+	if renewalInterval > 24*time.Hour {
+		renewalInterval = 24 * time.Hour
+	}
+	if renewalInterval <= 0 {
+		renewalInterval = time.Hour
+	}
+	router.Use(middleware.RefreshSession(renewalInterval))
 
 	// Legal pages must stay readable without an account. They are registered
 	// before the CSRF group so anonymous store reviewers do not get a session

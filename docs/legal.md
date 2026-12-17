@@ -110,7 +110,8 @@ The published policy commits to:
 - Account/profile: while the account exists, then deleted.
 - Password-reset tokens: 24 hours or until used. Mobile sign-in codes: two
   minutes or until used.
-- Session cookie: up to 30 days, or until sign-out/password change/deletion.
+- Session cookie: up to 90 days by default (`SESSION_TTL`), slid while active,
+  or until sign-out/password change/deletion.
 - Recipes: while the recipe exists; on account deletion they stay published
   without an author unless an administrator removes them.
 - Ratings, comments, favourites, cart, group memberships, reset/mobile tokens:

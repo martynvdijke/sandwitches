@@ -6,11 +6,18 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
+// DefaultSessionTTL is the default lifetime of the signed session cookie
+// (90 days). Override with SESSION_TTL using Go duration syntax (e.g. 2160h).
+const DefaultSessionTTL = 2160 * time.Hour
+
 type Config struct {
-	Debug              bool
-	SecretKey          string
+	Debug     bool
+	SecretKey string
+	// SessionTTL controls how long the signed session cookie stays valid.
+	SessionTTL         time.Duration
 	AllowedHosts       string
 	CSRFTrustedOrigins string
 	DatabaseFile       string
@@ -64,6 +71,7 @@ func Load() *Config {
 	cfg := &Config{
 		Debug:                     os.Getenv("DEBUG") == "true",
 		SecretKey:                 os.Getenv("SECRET_KEY"),
+		SessionTTL:                envDuration("SESSION_TTL", DefaultSessionTTL),
 		AllowedHosts:              os.Getenv("ALLOWED_HOSTS"),
 		CSRFTrustedOrigins:        os.Getenv("CSRF_TRUSTED_ORIGINS"),
 		DatabaseFile:              os.Getenv("DATABASE_FILE"),
@@ -117,6 +125,17 @@ func Load() *Config {
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
+	}
+	return fallback
+}
+
+// envDuration parses a Go duration (e.g. "2160h") and keeps fallback when the
+// value is unset, malformed, or not positive.
+func envDuration(key string, fallback time.Duration) time.Duration {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
 	}
 	return fallback
 }

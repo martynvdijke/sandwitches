@@ -122,6 +122,7 @@ Open **[http://localhost:6270](http://localhost:6270)** in your browser.
 |----------|---------|-------------|
 | `PORT` | `6270` | HTTP listen port |
 | `SECRET_KEY` | — | Session encryption key **(required in production)** |
+| `SESSION_TTL` | `2160h` | Session cookie lifetime as a Go duration (90 days; slid on activity; invalid/non-positive falls back to default) |
 | `DEBUG` | `false` | Enable debug mode |
 | `DATABASE_FILE` | `{BASE_DIR}/db.sqlite3` | SQLite database path |
 | `MEDIA_ROOT` | `{BASE_DIR}/media` | Media upload directory |

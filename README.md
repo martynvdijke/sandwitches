@@ -97,6 +97,7 @@ Below is a list of all supported environment variables.
 | **Variable**         | **Required** | **Description**                                                                       |
 | -------------------- | ------------ | ------------------------------------------------------------------------------------- |
 | SECRET_KEY           | Yes          | A unique, secret value used for cryptographic signing and session security.           |
+| SESSION_TTL          | No           | Session cookie lifetime as a Go duration (default `2160h` = 90 days; slid while active). |
 | ALLOWED_HOSTS        | Yes          | A list of strings representing the host/domain names that this server can serve.      |
 | CSRF_TRUSTED_ORIGINS | Yes          | A list of trusted origins for safe cross-site requests (e.g., <https://example.com>). |
 | DATABASE_FILE        | No           | The file path to the SQLite database (default `db.sqlite3`).                          |
