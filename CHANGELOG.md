@@ -1,3 +1,15 @@
+# [3.23.0](https://github.com/martynvdijke/sandwitches/compare/v3.22.2...v3.23.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **auth:** extend sessions to 90 days with sliding renewal ([b1f1241](https://github.com/martynvdijke/sandwitches/commit/b1f12419768a6368d7a962ad9e07fc17f0df4ac8))
+
+
+### Features
+
+* **ui:** pagination, empty states and accessible controls ([3dc9a03](https://github.com/martynvdijke/sandwitches/commit/3dc9a03135d0d69e53efa43e4fa715c98ea791ef))
+
 ## [3.22.2](https://github.com/martynvdijke/sandwitches/compare/v3.22.1...v3.22.2) (2026-12-15)
 
 
