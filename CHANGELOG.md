@@ -1,3 +1,10 @@
+## [3.23.1](https://github.com/martynvdijke/sandwitches/compare/v3.23.0...v3.23.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies ([5a6fbb7](https://github.com/martynvdijke/sandwitches/commit/5a6fbb7c993d1f49289221af2f372db6c87087d6))
+
 # [3.23.0](https://github.com/martynvdijke/sandwitches/compare/v3.22.2...v3.23.0) (2026-12-17)
 
 
