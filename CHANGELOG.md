@@ -1,3 +1,10 @@
+## [3.23.3](https://github.com/martynvdijke/sandwitches/compare/v3.23.2...v3.23.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* **mobile:** initialise Firebase from runtime options for Android push ([#245](https://github.com/martynvdijke/sandwitches/issues/245)) ([5e6e330](https://github.com/martynvdijke/sandwitches/commit/5e6e33001cf841d16898e64ce56c135d4f6cdcfd))
+
 ## [3.23.2](https://github.com/martynvdijke/sandwitches/compare/v3.23.1...v3.23.2) (2026-12-23)
 
 
