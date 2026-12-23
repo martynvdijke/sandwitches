@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'core/config.dart';
+import 'core/firebase_options.dart';
 import 'core/providers.dart';
 import 'core/storage.dart';
 import 'src/telemetry/telemetry.dart';
@@ -13,10 +14,13 @@ import 'src/telemetry/telemetry.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Firebase is optional. Builds without google-services.json have no Firebase
-  // options and this throws; push notifications stay off and the app boots.
+  // Firebase options are compiled in (google-services.json is never committed,
+  // so release/F-Droid builds rely on DefaultFirebaseOptions). Failure still
+  // leaves push off and the app boots.
   try {
-    await Firebase.initializeApp();
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.android);
+    }
   } catch (e) {
     debugPrint('Firebase is not configured; push notifications are off: $e');
   }

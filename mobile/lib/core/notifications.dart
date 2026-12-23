@@ -7,13 +7,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:go_router/go_router.dart';
 
+import 'firebase_options.dart';
 import 'providers.dart';
 
 /// Push notifications for the Android client.
 ///
-/// Firebase is optional: a build without `google-services.json` has no Firebase
-/// options, [Firebase.initializeApp] throws, and every push feature here turns
-/// itself off while the rest of the app boots normally.
+/// Firebase options come from [DefaultFirebaseOptions.android] rather than
+/// `google-services.json`. If initialisation still fails, every push feature
+/// here turns itself off while the rest of the app boots normally.
 ///
 /// The service is a process-wide singleton and is safe to initialize once.
 class NotificationService {
@@ -104,11 +105,11 @@ class NotificationService {
   Future<void> _setupFirebase() async {
     try {
       if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp();
+        await Firebase.initializeApp(options: DefaultFirebaseOptions.android);
       }
       _firebaseReady = true;
     } catch (e) {
-      // Most commonly: no google-services.json in this build. Push stays off.
+      // Firebase could not be initialised; push stays off and the app boots.
       debugPrint('Firebase is not configured; push notifications are off: $e');
       return;
     }
