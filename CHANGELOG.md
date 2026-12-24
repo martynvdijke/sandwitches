@@ -1,3 +1,10 @@
+# [3.25.0](https://github.com/martynvdijke/sandwitches/compare/v3.24.0...v3.25.0) (2026-12-24)
+
+
+### Features
+
+* **auth:** add 6-character device pairing login ([#248](https://github.com/martynvdijke/sandwitches/issues/248)) ([cccaee2](https://github.com/martynvdijke/sandwitches/commit/cccaee2db5aa5866ce8070f0fdef181924c35944))
+
 # [3.24.0](https://github.com/martynvdijke/sandwitches/compare/v3.23.3...v3.24.0) (2026-12-24)
 
 
