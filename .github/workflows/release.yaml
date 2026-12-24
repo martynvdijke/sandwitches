@@ -238,7 +238,7 @@ jobs:
           APK="sandwitches-$VERSION-android.apk"
           if [ ! -f "$APK" ]; then
             echo "::warning::No APK found for $TAG; skipping asset upload"
-          elif gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx "$APK"; then
+          elif grep -Fqx "$APK" <<< "$(gh release view "$TAG" --json assets --jq '.assets[].name')"; then
             echo "APK already attached to $TAG"
           else
             gh release upload "$TAG" "$APK"
