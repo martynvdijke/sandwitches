@@ -24,6 +24,7 @@ import (
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/demo"
 	"github.com/martynvdijke/sandwitches-go/internal/handlers"
+	"github.com/martynvdijke/sandwitches-go/internal/mcp"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
 	"github.com/martynvdijke/sandwitches-go/internal/notifications"
 	"github.com/martynvdijke/sandwitches-go/internal/render"
@@ -345,6 +346,12 @@ func setupRouter(cfg *config.Config, tel *telemetry.Telemetry) *gin.Engine {
 	router.StaticFS("/media", http.Dir(cfg.MediaRoot))
 	router.GET("/thumb/*path", handlers.Thumbnail)
 	router.StaticFile("/favicon.ico", "static/icons/favicon.svg")
+
+	// Read-only MCP server (Streamable HTTP, JSON-RPC 2.0) guarded by the
+	// SANDWITCHES_MCP_TOKEN deployment bearer token. Registered before the
+	// browser-session, CSRF and SPA/static fallback middleware so cookies,
+	// CSRF tokens and OIDC redirects never apply to this route.
+	router.Any("/api/mcp", middleware.MCPAuth(), mcp.NewHandler(database.DB).Handle)
 
 	router.Use(middleware.OptionalAuth())
 	renewalInterval := sessionTTL / 4
