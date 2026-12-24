@@ -1,3 +1,15 @@
+# [3.24.0](https://github.com/martynvdijke/sandwitches/compare/v3.23.3...v3.24.0) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ci:** avoid grep -q pipefail race in release workflow ([2326a86](https://github.com/martynvdijke/sandwitches/commit/2326a8625ec87dd7f3a482a4967820ff443e103a))
+
+
+### Features
+
+* **mcp:** add read-only MCP server ([#247](https://github.com/martynvdijke/sandwitches/issues/247)) ([bd07751](https://github.com/martynvdijke/sandwitches/commit/bd07751e45059399c4db3704db7f8119670a3c7d))
+
 ## [3.23.3](https://github.com/martynvdijke/sandwitches/compare/v3.23.2...v3.23.3) (2026-12-23)
 
 
