@@ -1,0 +1,61 @@
+{{ template "head" . }}{{ template "navbar" . }}
+<div class="space"></div>
+<article class="round elevate padding" style="max-width:480px;margin:auto">
+<h4>Pair a device</h4>
+{{ if .error }}<div class="padding small-round" style="background:var(--error-container);color:var(--on-error-container);margin-bottom:12px">{{ .error }}</div>{{ end }}
+{{ if eq .state "entry" }}
+<p>Enter the 6-character code shown on the device you want to sign in.</p>
+{{ else if eq .state "pending" }}
+<p>Check that this code matches the one shown on your device, then approve the sign-in.</p>
+<div class="center-align padding">
+<div style="font-family:monospace;font-size:2rem;font-weight:700;letter-spacing:0.2em">{{ .code_display }}</div>
+</div>
+<p class="small-text"><strong>Device:</strong> {{ .device }}</p>
+{{ if .ip }}<p class="small-text"><strong>Requesting IP:</strong> {{ .ip }}</p>{{ end }}
+{{ if .created_at }}<p class="small-text"><strong>Requested:</strong> {{ .created_at }}</p>{{ end }}
+{{ if .expires_at }}<p class="small-text"><strong>Expires:</strong> {{ .expires_at }}</p>{{ end }}
+<p class="small-text">Signed in as <strong>{{ .signed_in_name }}</strong> ({{ .email }}). Only approve if you started this sign-in from your own device. The new session stays signed in for up to 90 days of activity.</p>
+<p class="small-text"><strong>Warning:</strong> anyone with this code can ask you to sign in their device. Never approve a code you did not request.</p>
+{{ else if eq .state "approved" }}
+<p>You're signed in. Return to the Sandwitches app; you can close this tab.</p>
+{{ if .code_display }}<p class="small-text"><strong>Code:</strong> {{ .code_display }}</p>{{ end }}
+{{ else if eq .state "denied" }}
+<p>This sign-in request was cancelled. Nothing was approved.</p>
+{{ else if eq .state "expired" }}
+<p>This sign-in request has expired. Start again from the Sandwitches app.</p>
+{{ else if eq .state "invalid" }}
+<p>This sign-in code is not valid or is no longer available. Enter the 6-character code shown on the device.</p>
+{{ end }}
+{{ if eq .state "pending" }}
+<form method="post" action="/auth/device/approve">
+{{ .csrf_token }}
+<div class="field label border round">
+<input type="text" name="code" maxlength="9" autocomplete="off" placeholder="ABC123" value="{{ .code }}" required>
+<label>Code</label>
+</div>
+<div class="space"></div>
+<button type="submit" class="button primary round fill">Approve sign-in</button>
+</form>
+<div class="space"></div>
+<form method="post" action="/auth/device/deny">
+{{ .csrf_token }}
+<div class="field label border round">
+<input type="text" name="code" maxlength="9" autocomplete="off" placeholder="ABC123" value="{{ .code }}" required>
+<label>Code</label>
+</div>
+<div class="space"></div>
+<button type="submit" class="button secondary round fill">Deny</button>
+</form>
+{{ else if or (eq .state "entry") (eq .state "invalid") (eq .state "expired") }}
+<form method="get" action="/auth/device">
+<div class="field label border round">
+<input type="text" name="code" maxlength="9" autocomplete="off" placeholder="ABC123" value="{{ .code }}" required>
+<label>6-character code</label>
+</div>
+<div class="space"></div>
+<button type="submit" class="button primary round fill">Continue</button>
+</form>
+{{ end }}
+<p class="small-text"><a href="/">Back to Sandwitches</a></p>
+</article>
+{{ template "tail" . }}

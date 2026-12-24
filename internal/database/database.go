@@ -71,6 +71,7 @@ func Init(cfg *config.Config) {
 		&Group{},
 		&PasswordResetToken{},
 		&MobileAuthCode{},
+		&DeviceAuthorization{},
 		&Tag{},
 		&Recipe{},
 		&Rating{},
