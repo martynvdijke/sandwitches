@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-contrib/sessions"
@@ -31,7 +32,8 @@ func unauthorized(c *gin.Context) {
 			"request_id": GetRequestID(c),
 		})
 	} else {
-		c.Redirect(http.StatusFound, "/login?next="+c.Request.URL.Path)
+		target := c.Request.URL.RequestURI()
+		c.Redirect(http.StatusFound, "/login?next="+url.QueryEscape(target))
 	}
 	c.Abort()
 }

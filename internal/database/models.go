@@ -135,6 +135,25 @@ type MobileAuthCode struct {
 	UsedAt    *time.Time
 }
 
+// DeviceAuthorization is a pending 6-character device pairing request. Only
+// the SHA-256 hashes of the wire device code and the normalized user code are
+// stored; the raw values are never persisted or logged.
+type DeviceAuthorization struct {
+	DeviceCodeHash string `gorm:"primaryKey;size:64"`
+	UserCodeHash   string `gorm:"size:64;uniqueIndex;not null"`
+	DeviceName     string `gorm:"size:200;not null;default:''"`
+	IP             string `gorm:"size:100;not null;default:''"`
+	CreatedAt      int64  `gorm:"not null"`
+	ExpiresAt      int64  `gorm:"not null;index"`
+	LastPolledAt   *int64
+	UserID         *uint
+	ApprovedAt     *int64
+	DeniedAt       *int64
+	ConsumedAt     *int64
+}
+
+func (DeviceAuthorization) TableName() string { return "device_authorizations" }
+
 type Tag struct {
 	ID   uint   `gorm:"primaryKey"`
 	Name string `gorm:"size:50;uniqueIndex;not null"`

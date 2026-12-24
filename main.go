@@ -385,6 +385,14 @@ func setupRouter(cfg *config.Config, tel *telemetry.Telemetry) *gin.Engine {
 	router.GET("/api/auth/oidc/status", handlers.OIDCStatus)
 	router.POST("/api/auth/mobile/exchange", handlers.MobileAuthExchange)
 
+	// 6-character device pairing: public JSON endpoints and Signed-in browser
+	// approval page, registered before the SPA/session middleware.
+	router.POST("/api/auth/device/start", handlers.DeviceAuthStart)
+	router.POST("/api/auth/device/poll", handlers.DeviceAuthPoll)
+	router.GET("/auth/device", middleware.AuthRequired(), middleware.CSRFMiddleware(), handlers.DeviceApprovalPage)
+	router.POST("/auth/device/approve", middleware.AuthRequired(), middleware.CSRFMiddleware(), handlers.DeviceApprove)
+	router.POST("/auth/device/deny", middleware.AuthRequired(), middleware.CSRFMiddleware(), handlers.DeviceDeny)
+
 	router.GET("/forgot-password", handlers.ForgotPasswordPage)
 	router.POST("/forgot-password", handlers.ForgotPassword)
 	router.GET("/reset-password", handlers.ResetPasswordPage)
