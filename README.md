@@ -131,8 +131,55 @@ Below is a list of all supported environment variables.
 | OIDC_REDIRECT_URL    | No           | OIDC redirect URL (default `https://sandwitches.vandijke.xyz/api/auth/oidc/callback`). |
 | OIDC_SCOPES          | No           | OIDC scopes (default `openid email profile groups`).                                  |
 | OIDC_LOGOUT_URL      | No           | OIDC logout URL (default `{issuer}/logout`).                                          |
+| SANDWITCHES_MCP_TOKEN | No           | Bearer token for the read-only MCP server at `POST /api/mcp`. Unset or empty disables the endpoint. |
 
 All other standard OpenTelemetry SDK environment variables (sampler, resource attributes, per-signal protocol/headers/timeouts) are honored as-is. Traces are exported for HTTP requests and GORM/SQLite queries, metrics for HTTP requests and Go runtime statistics, and application logs are bridged to OTLP.
+
+## 🔌 MCP Server
+
+Sandwitches exposes a read-only [Model Context Protocol](https://modelcontextprotocol.io/)
+server over Streamable HTTP at `POST /api/mcp`. It speaks JSON-RPC 2.0
+(`initialize`, `ping`, `tools/list`, `tools/call`, notifications) and accepts
+only `Authorization: Bearer <token>` using the `SANDWITCHES_MCP_TOKEN`
+environment variable. Browser sessions and CSRF tokens are not accepted on
+this route. The token grants read-only operator scope (all recipes, tags,
+orders and statistics) and is disabled while the variable is empty.
+
+Available tools:
+
+| Tool | Description |
+|---|---|
+| `list_recipes` | List recipes, newest first, with `search`, `tag`, `is_approved`, `is_highlighted`, `limit` (default 50, max 200) and `offset` filters |
+| `get_recipe` | Full recipe details by `id` or `slug`: ingredients, instructions, tags, rating and favorite counts |
+| `list_tags` | Recipe tags with slugs and recipe counts, plus `search` and pagination |
+| `list_orders` | Orders and line items, newest first, with optional `status` filter and pagination (never exposes credentials or tracking tokens) |
+| `recipe_of_the_day` | Deterministic daily recipe pick with full details |
+| `get_stats` | Aggregate counts for recipes, tags, ratings and orders |
+
+Example OpenCode remote MCP configuration:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "sandwitches": {
+        "type": "remote",
+        "url": "https://sandwitches.vandijke.xyz/api/mcp",
+        "headers": {
+          "Authorization": "Bearer {file:/root/.config/opencode/secrets/sandwitches_token}"
+        },
+        "oauth": false,
+        "disabled": false,
+        "codemode": false
+      }
+    }
+  }
+}
+```
+
+Store the `SANDWITCHES_MCP_TOKEN` value in the referenced secret file and keep
+that file readable only by its owner (`chmod 600`). The server is read-only:
+every tool is a query and no tool mutates recipes, tags, orders or accounts.
 
 ## Development setup
 
