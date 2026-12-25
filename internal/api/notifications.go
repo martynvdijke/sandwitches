@@ -10,7 +10,6 @@ import (
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
 	"github.com/martynvdijke/sandwitches-go/internal/notifications"
-	"gorm.io/gorm"
 )
 
 // notificationPingInterval keeps proxies and browsers from dropping an idle
@@ -87,46 +86,10 @@ func registerDeviceToken(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	if input.Token == "" {
-		apiError(c, http.StatusUnprocessableEntity, "token is required")
+	if err := RegisterDeviceToken(database.DB, user, input.Token, input.Platform); err != nil {
+		writeMutationError(c, err)
 		return
 	}
-	platform := input.Platform
-	if platform == "" {
-		platform = "android"
-	}
-
-	now := time.Now()
-	var device database.DeviceToken
-	err := database.DB.Where("token = ?", input.Token).First(&device).Error
-	if err == gorm.ErrRecordNotFound {
-		device = database.DeviceToken{
-			UserID:     user.ID,
-			Token:      input.Token,
-			Platform:   platform,
-			LastSeenAt: now,
-		}
-		if err := database.DB.Create(&device).Error; err != nil {
-			apiError(c, http.StatusInternalServerError, "Could not register device")
-			return
-		}
-	} else if err != nil {
-		apiError(c, http.StatusInternalServerError, "Could not register device")
-		return
-	} else {
-		// The token may have been issued to another account on the same install;
-		// reassigning it is the intended behaviour.
-		if err := database.DB.Model(&device).Updates(map[string]interface{}{
-			"user_id":      user.ID,
-			"platform":     platform,
-			"last_seen_at": now,
-			"updated_at":   now,
-		}).Error; err != nil {
-			apiError(c, http.StatusInternalServerError, "Could not register device")
-			return
-		}
-	}
-
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"registered": true}})
 }
 
@@ -146,9 +109,8 @@ func unregisterDeviceToken(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := database.DB.Where("token = ? AND user_id = ?", input.Token, user.ID).
-		Delete(&database.DeviceToken{}).Error; err != nil {
-		apiError(c, http.StatusInternalServerError, "Could not remove device")
+	if err := UnregisterDeviceToken(database.DB, user, input.Token); err != nil {
+		writeMutationError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"removed": true}})
@@ -192,36 +154,20 @@ func updateNotificationPreferences(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-
-	updates := map[string]interface{}{}
-	if input.NotifyNewRecipes != nil {
-		updates["notify_new_recipes"] = *input.NotifyNewRecipes
-	}
-	if input.NotifyNewOrders != nil {
-		updates["notify_new_orders"] = *input.NotifyNewOrders
-	}
-	if input.NotifyWeb != nil {
-		updates["notify_web"] = *input.NotifyWeb
-	}
-	if input.NotifyPush != nil {
-		updates["notify_push"] = *input.NotifyPush
-	}
-	if len(updates) > 0 {
-		if err := database.DB.Model(&database.User{}).Where("id = ?", user.ID).Updates(updates).Error; err != nil {
-			apiError(c, http.StatusInternalServerError, "Could not update preferences")
-			return
-		}
-	}
-
-	var fresh database.User
-	if err := database.DB.First(&fresh, user.ID).Error; err != nil {
-		apiError(c, http.StatusInternalServerError, "Could not update preferences")
+	prefs, err := UpdateNotificationPreferences(database.DB, user, NotificationPreferencesInput{
+		NotifyNewRecipes: input.NotifyNewRecipes,
+		NotifyNewOrders:  input.NotifyNewOrders,
+		NotifyWeb:        input.NotifyWeb,
+		NotifyPush:       input.NotifyPush,
+	})
+	if err != nil {
+		writeMutationError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, notificationPreferences(gin.H{
-		"notify_new_recipes": fresh.NotifyNewRecipes,
-		"notify_new_orders":  fresh.NotifyNewOrders,
-		"notify_web":         fresh.NotifyWeb,
-		"notify_push":        fresh.NotifyPush,
+		"notify_new_recipes": prefs["notify_new_recipes"],
+		"notify_new_orders":  prefs["notify_new_orders"],
+		"notify_web":         prefs["notify_web"],
+		"notify_push":        prefs["notify_push"],
 	}))
 }

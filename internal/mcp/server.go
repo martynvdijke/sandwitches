@@ -1,5 +1,6 @@
-// Package mcp serves a read-only Model Context Protocol server over
-// Streamable HTTP (POST-only JSON-RPC 2.0) for Sandwitches.
+// Package mcp serves a Model Context Protocol server over Streamable HTTP
+// (POST-only JSON-RPC 2.0) for Sandwitches. Read tools honor approved-record
+// visibility; write tools enforce token scopes, staff rules and ownership.
 package mcp
 
 import (
@@ -39,8 +40,7 @@ var mcpSupportedProtocols = []string{
 
 var rpcNullID = json.RawMessage("null")
 
-// Handler serves the read-only MCP endpoint backed by the Sandwitches
-// database. It never writes to the database.
+// Handler serves the MCP endpoint backed by the Sandwitches database.
 type Handler struct {
 	db *gorm.DB
 }
@@ -191,7 +191,7 @@ func (h *Handler) dispatch(ctx context.Context, principal *middleware.MCPPrincip
 				"name":    ServerName,
 				"version": ServerVersion,
 			},
-			"instructions": "Read-only access to the Sandwitches recipe catalog, tags, orders (operator scope sees all orders) and aggregate statistics. Use list_recipes to search recipes by text or tag, get_recipe for full ingredients and instructions, list_tags for tags, list_orders for orders, recipe_of_the_day for today's deterministic pick, and get_stats for counts. All tools are read-only and never modify data.",
+			"instructions": "Read and write access to the Sandwitches recipe catalog, tags, orders, cart, ratings, settings and notification preferences, scoped to the bearer token. Read tools list or fetch recipes and tags, list orders, pick recipe of the day and report stats. Write tools create/update/delete recipes and tags (staff/uploader rules), rate recipes, create orders, update order status (staff), manage the caller's cart, update safe settings (staff), and manage notification devices and preferences. Personal tokens act as their owning user with read/write/staff scopes; the deployment operator token acts as staff without a user account and cannot perform user-owned actions. Results never include passwords, email addresses, tokens or tracking tokens.",
 		}, nil
 
 	case "ping":
@@ -288,7 +288,27 @@ func validatePaging(limit, offset int) error {
 	return nil
 }
 
+func isWriteTool(name string) bool {
+	switch name {
+	case "create_recipe", "update_recipe", "delete_recipe", "rate_recipe",
+		"create_tag", "update_tag", "delete_tag",
+		"create_order", "update_order_status",
+		"add_to_cart", "update_cart_item", "remove_from_cart",
+		"update_settings", "register_device", "unregister_device",
+		"update_notification_preferences":
+		return true
+	}
+	return false
+}
+
 func (h *Handler) callTool(ctx context.Context, principal *middleware.MCPPrincipal, name string, rawArgs json.RawMessage) (any, error) {
+	if isWriteTool(name) {
+		if !principal.HasScope("write") {
+			return nil, fmt.Errorf("write scope required for %s", name)
+		}
+	} else if !principal.HasScope("read") {
+		return nil, fmt.Errorf("read scope required for %s", name)
+	}
 	switch name {
 	case "list_recipes":
 		return h.toolListRecipes(ctx, principal, rawArgs)
@@ -302,6 +322,38 @@ func (h *Handler) callTool(ctx context.Context, principal *middleware.MCPPrincip
 		return h.toolRecipeOfTheDay(ctx, principal, rawArgs)
 	case "get_stats":
 		return h.toolGetStats(ctx, principal, rawArgs)
+	case "create_recipe":
+		return h.toolCreateRecipe(ctx, principal, rawArgs)
+	case "update_recipe":
+		return h.toolUpdateRecipe(ctx, principal, rawArgs)
+	case "delete_recipe":
+		return h.toolDeleteRecipe(ctx, principal, rawArgs)
+	case "rate_recipe":
+		return h.toolRateRecipe(ctx, principal, rawArgs)
+	case "create_tag":
+		return h.toolCreateTag(ctx, principal, rawArgs)
+	case "update_tag":
+		return h.toolUpdateTag(ctx, principal, rawArgs)
+	case "delete_tag":
+		return h.toolDeleteTag(ctx, principal, rawArgs)
+	case "create_order":
+		return h.toolCreateOrder(ctx, principal, rawArgs)
+	case "update_order_status":
+		return h.toolUpdateOrderStatus(ctx, principal, rawArgs)
+	case "add_to_cart":
+		return h.toolAddToCart(ctx, principal, rawArgs)
+	case "update_cart_item":
+		return h.toolUpdateCartItem(ctx, principal, rawArgs)
+	case "remove_from_cart":
+		return h.toolRemoveFromCart(ctx, principal, rawArgs)
+	case "update_settings":
+		return h.toolUpdateSettings(ctx, principal, rawArgs)
+	case "register_device":
+		return h.toolRegisterDevice(ctx, principal, rawArgs)
+	case "unregister_device":
+		return h.toolUnregisterDevice(ctx, principal, rawArgs)
+	case "update_notification_preferences":
+		return h.toolUpdateNotificationPreferences(ctx, principal, rawArgs)
 	default:
 		return nil, fmt.Errorf("unknown tool: %s", name)
 	}

@@ -80,6 +80,7 @@ func Init(cfg *config.Config) {
 		&CartItem{},
 		&RecipeHistory{},
 		&DeviceToken{},
+		&APIToken{},
 	}
 	for _, m := range models {
 		if err := DB.AutoMigrate(m); err != nil {

@@ -8,18 +8,18 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/martynvdijke/sandwitches-go/internal/database"
 )
 
-// MCPTokenEnv names the deployment token for the read-only MCP endpoint. The
-// token is active only while the variable is non-empty; an unset or blank
-// value leaves /api/mcp rejecting every request.
+// MCPTokenEnv names the optional deployment token for the MCP endpoint. While
+// non-empty it authenticates as an operator (staff) principal with read, write
+// and staff scopes and no owning user. Personal tokens from the api_tokens
+// table authenticate as their active owning user with the token's scopes.
 const MCPTokenEnv = "SANDWITCHES_MCP_TOKEN"
 
 const mcpPrincipalKey = "mcp_principal"
 
-// MCPPrincipal is the authenticated caller of /api/mcp. The deployment token
-// carries read-only operator (staff) scope: it can read every recipe, tag,
-// order and aggregate statistic, but never account secrets.
+// MCPPrincipal is the authenticated caller of /api/mcp.
 type MCPPrincipal struct {
 	Scope   string
 	IsStaff bool
@@ -27,6 +27,24 @@ type MCPPrincipal struct {
 	// deployment token, which is not tied to an account.
 	UserID  uint
 	Subject string
+	// Scopes are the capabilities granted to this token: read, write, staff.
+	Scopes []string
+	// User is the live owner row for personal tokens. Nil for the deployment
+	// token.
+	User *database.User
+}
+
+// HasScope reports whether the principal carries scope.
+func (p *MCPPrincipal) HasScope(scope string) bool {
+	if p == nil {
+		return false
+	}
+	for _, s := range p.Scopes {
+		if s == scope {
+			return true
+		}
+	}
+	return false
 }
 
 // GetMCPPrincipal returns the caller attached by MCPAuth, or nil.
@@ -78,20 +96,60 @@ func abortMCPUnauthorized(c *gin.Context) {
 	})
 }
 
-// MCPAuth guards /api/mcp with the deployment bearer token only. Browser
-// sessions, CSRF tokens and OIDC redirects never apply to this route.
+// MCPAuth guards /api/mcp with bearer tokens only. A non-empty deployment
+// token (SANDWITCHES_MCP_TOKEN) maps to an operator/staff principal; otherwise
+// the bearer is looked up as a hashed personal token in api_tokens and mapped
+// to its active owner with the token's scopes. Browser sessions, cookies, CSRF
+// tokens and OIDC redirects never apply to this route.
 func MCPAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		expected := os.Getenv(MCPTokenEnv)
 		raw := mcpBearer(c)
-		if expected == "" || raw == "" || !mcpTokenEqual(raw, expected) {
+		if raw == "" {
 			abortMCPUnauthorized(c)
 			return
 		}
-		c.Set(mcpPrincipalKey, &MCPPrincipal{
-			Scope:   "operator",
-			IsStaff: true,
-		})
+
+		if expected := os.Getenv(MCPTokenEnv); expected != "" && mcpTokenEqual(raw, expected) {
+			c.Set(mcpPrincipalKey, &MCPPrincipal{
+				Scope:   "operator",
+				IsStaff: true,
+				Scopes:  []string{"read", "write", "staff"},
+				Subject: "operator",
+			})
+			c.Next()
+			return
+		}
+
+		if database.DB == nil {
+			abortMCPUnauthorized(c)
+			return
+		}
+		token, err := database.LookupAPIToken(database.DB, raw)
+		if err != nil {
+			abortMCPUnauthorized(c)
+			return
+		}
+		var user database.User
+		if err := database.DB.First(&user, token.UserID).Error; err != nil || !user.IsActive {
+			abortMCPUnauthorized(c)
+			return
+		}
+		scopeSet := database.ParseAPITokenScopes(token.Scopes)
+		scopes := make([]string, 0, len(scopeSet))
+		for _, scope := range database.APITokenScopes {
+			if scopeSet[scope] {
+				scopes = append(scopes, scope)
+			}
+		}
+		principal := &MCPPrincipal{
+			Scope:   "user",
+			UserID:  user.ID,
+			Subject: user.Username,
+			Scopes:  scopes,
+			User:    &user,
+		}
+		principal.IsStaff = user.IsStaff && scopeSet["staff"]
+		c.Set(mcpPrincipalKey, principal)
 		c.Next()
 	}
 }
