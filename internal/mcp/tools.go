@@ -46,7 +46,7 @@ func offsetSchema() map[string]any {
 	}
 }
 
-func toolDefinitions() []map[string]any {
+func readToolDefinitions() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "list_recipes",
@@ -97,6 +97,10 @@ func toolDefinitions() []map[string]any {
 			"inputSchema": inputSchema(nil),
 		},
 	}
+}
+
+func toolDefinitions() []map[string]any {
+	return append(readToolDefinitions(), writeToolDefinitions()...)
 }
 
 func toolExists(name string) bool {
@@ -196,6 +200,33 @@ type tagWithCount struct {
 	Name        string `json:"name"`
 	Slug        string `json:"slug"`
 	RecipeCount int64  `json:"recipe_count"`
+}
+
+func orderJSONFrom(o *database.Order) orderJSON {
+	lineItems := make([]orderItemJSON, 0, len(o.Items))
+	totalQuantity := 0
+	for _, it := range o.Items {
+		lineItems = append(lineItems, orderItemJSON{
+			RecipeID:    it.RecipeID,
+			RecipeTitle: it.Recipe.Title,
+			Quantity:    it.Quantity,
+			Price:       it.Price,
+		})
+		totalQuantity += it.Quantity
+	}
+	return orderJSON{
+		ID:            o.ID,
+		UserID:        o.UserID,
+		Username:      o.User.Username,
+		Status:        o.Status,
+		Completed:     o.Completed,
+		TotalPrice:    o.TotalPrice,
+		ItemCount:     len(lineItems),
+		TotalQuantity: totalQuantity,
+		Items:         lineItems,
+		CreatedAt:     formatTime(o.CreatedAt),
+		UpdatedAt:     formatTime(o.UpdatedAt),
+	}
 }
 
 func tagsToJSON(tags []database.Tag) []tagJSON {
@@ -509,31 +540,8 @@ func (h *Handler) toolListOrders(ctx context.Context, principal *middleware.MCPP
 		return nil, fmt.Errorf("failed to query orders")
 	}
 	items := make([]orderJSON, 0, len(orders))
-	for _, o := range orders {
-		lineItems := make([]orderItemJSON, 0, len(o.Items))
-		totalQuantity := 0
-		for _, it := range o.Items {
-			lineItems = append(lineItems, orderItemJSON{
-				RecipeID:    it.RecipeID,
-				RecipeTitle: it.Recipe.Title,
-				Quantity:    it.Quantity,
-				Price:       it.Price,
-			})
-			totalQuantity += it.Quantity
-		}
-		items = append(items, orderJSON{
-			ID:            o.ID,
-			UserID:        o.UserID,
-			Username:      o.User.Username,
-			Status:        o.Status,
-			Completed:     o.Completed,
-			TotalPrice:    o.TotalPrice,
-			ItemCount:     len(lineItems),
-			TotalQuantity: totalQuantity,
-			Items:         lineItems,
-			CreatedAt:     formatTime(o.CreatedAt),
-			UpdatedAt:     formatTime(o.UpdatedAt),
-		})
+	for i := range orders {
+		items = append(items, orderJSONFrom(&orders[i]))
 	}
 	return map[string]any{
 		"orders": items,

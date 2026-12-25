@@ -91,6 +91,24 @@ type User struct {
 	CartItems        []CartItem `gorm:"foreignKey:UserID"`
 }
 
+// APIToken is a personal bearer token for the MCP endpoint. Only the SHA-256
+// hash of the token is stored; the raw value is returned once at creation.
+// Scopes are comma-separated: read, write and staff. A staff scope only grants
+// staff capabilities while the owning user is still an active staff member.
+type APIToken struct {
+	ID         uint   `gorm:"primaryKey"`
+	UserID     uint   `gorm:"index;not null"`
+	Name       string `gorm:"size:150;not null;default:''"`
+	TokenHash  string `gorm:"size:64;uniqueIndex;not null"`
+	Scopes     string `gorm:"size:100;not null;default:read"`
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+}
+
+func (APIToken) TableName() string { return "api_tokens" }
+
 // DeviceToken is an FCM registration token belonging to a user. A token is
 // globally unique: the same physical install can only map to one account, so
 // re-registering reassigns the row instead of creating a duplicate.

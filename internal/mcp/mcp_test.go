@@ -542,7 +542,7 @@ func TestMCP_LifecycleFramingAndErrors(t *testing.T) {
 		}
 	}
 
-	// tools/list exposes exactly the read-only toolset with valid schemas.
+	// tools/list exposes exactly the read and write toolset with valid schemas.
 	w := fx.postRaw(t, `{"jsonrpc":"2.0","id":"list-1","method":"tools/list"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("tools/list: expected 200, got %d", w.Code)
@@ -564,7 +564,14 @@ func TestMCP_LifecycleFramingAndErrors(t *testing.T) {
 	if err := json.Unmarshal(env.Result, &list); err != nil {
 		t.Fatalf("decode tools/list: %v", err)
 	}
-	wantNames := []string{"list_recipes", "get_recipe", "list_tags", "list_orders", "recipe_of_the_day", "get_stats"}
+	wantNames := []string{
+		"list_recipes", "get_recipe", "list_tags", "list_orders", "recipe_of_the_day", "get_stats",
+		"create_recipe", "update_recipe", "delete_recipe", "rate_recipe",
+		"create_tag", "update_tag", "delete_tag",
+		"create_order", "update_order_status",
+		"add_to_cart", "update_cart_item", "remove_from_cart",
+		"update_settings", "register_device", "unregister_device", "update_notification_preferences",
+	}
 	if len(list.Tools) != len(wantNames) {
 		t.Fatalf("tools/list count = %d, want %d", len(list.Tools), len(wantNames))
 	}

@@ -131,30 +131,57 @@ Below is a list of all supported environment variables.
 | OIDC_REDIRECT_URL    | No           | OIDC redirect URL (default `https://sandwitches.vandijke.xyz/api/auth/oidc/callback`). |
 | OIDC_SCOPES          | No           | OIDC scopes (default `openid email profile groups`).                                  |
 | OIDC_LOGOUT_URL      | No           | OIDC logout URL (default `{issuer}/logout`).                                          |
-| SANDWITCHES_MCP_TOKEN | No           | Bearer token for the read-only MCP server at `POST /api/mcp`. Unset or empty disables the endpoint. |
+| SANDWITCHES_MCP_TOKEN | No           | Optional deployment bearer token for the MCP server at `POST /api/mcp` (operator/staff scope). Personal user tokens live hashed in `api_tokens`. |
 
 All other standard OpenTelemetry SDK environment variables (sampler, resource attributes, per-signal protocol/headers/timeouts) are honored as-is. Traces are exported for HTTP requests and GORM/SQLite queries, metrics for HTTP requests and Go runtime statistics, and application logs are bridged to OTLP.
 
 ## 🔌 MCP Server
 
-Sandwitches exposes a read-only [Model Context Protocol](https://modelcontextprotocol.io/)
+Sandwitches exposes a [Model Context Protocol](https://modelcontextprotocol.io/)
 server over Streamable HTTP at `POST /api/mcp`. It speaks JSON-RPC 2.0
 (`initialize`, `ping`, `tools/list`, `tools/call`, notifications) and accepts
-only `Authorization: Bearer <token>` using the `SANDWITCHES_MCP_TOKEN`
-environment variable. Browser sessions and CSRF tokens are not accepted on
-this route. The token grants read-only operator scope (all recipes, tags,
-orders and statistics) and is disabled while the variable is empty.
+only `Authorization: Bearer <token>`. Browser sessions, cookies and CSRF tokens
+are not accepted on this route.
 
-Available tools:
+Two bearer identities are supported:
+
+- **Deployment token** via `SANDWITCHES_MCP_TOKEN`: operator/staff principal
+  with `read`, `write` and `staff` scopes and no user account. It can call read
+  tools and staff tools, but not user-owned actions (orders, cart, ratings,
+  notification preferences/devices), which require a personal token.
+- **Personal tokens** stored hash-only in `api_tokens` (SHA-256 hash, owning
+  active user and `read`/`write`/`staff` scopes). User-owned writes act as the
+  token's owner; staff tools require both the `staff` scope and a staff account.
+  Token management HTTP endpoints are intentionally not exposed.
+
+Read tools:
 
 | Tool | Description |
 |---|---|
 | `list_recipes` | List recipes, newest first, with `search`, `tag`, `is_approved`, `is_highlighted`, `limit` (default 50, max 200) and `offset` filters |
 | `get_recipe` | Full recipe details by `id` or `slug`: ingredients, instructions, tags, rating and favorite counts |
 | `list_tags` | Recipe tags with slugs and recipe counts, plus `search` and pagination |
-| `list_orders` | Orders and line items, newest first, with optional `status` filter and pagination (never exposes credentials or tracking tokens) |
+| `list_orders` | Orders and line items, newest first, with optional `status` filter and pagination (staff see all; users see their own; never exposes credentials or tracking tokens) |
 | `recipe_of_the_day` | Deterministic daily recipe pick with full details |
 | `get_stats` | Aggregate counts for recipes, tags, ratings and orders |
+
+Write tools (same validation, ownership, staff and notification side effects as
+the REST API; excluded: account deletion, secrets/raw admin settings, token
+management):
+
+| Tool | Access | Description |
+|---|---|---|
+| `create_recipe` | staff | Create and publish a recipe with optional tags |
+| `update_recipe` | staff or uploader | Partially update a recipe; tags replace the list when supplied |
+| `delete_recipe` | staff or uploader | Delete a recipe (recipes with existing orders are protected) |
+| `rate_recipe` | user | Create or replace the caller's rating for a recipe |
+| `create_tag` / `update_tag` / `delete_tag` | staff | Manage recipe tags |
+| `create_order` | user | Place a single-quantity order as the caller (no tracking token returned) |
+| `update_order_status` | staff | Update an order status |
+| `add_to_cart` / `update_cart_item` / `remove_from_cart` | user (owner) | Manage the caller's cart |
+| `update_settings` | staff | Update safe settings only: `site_name`, `site_description`, `log_level` |
+| `register_device` / `unregister_device` | user (owner) | Register or remove a push device token |
+| `update_notification_preferences` | user | Patch the caller's notification switches |
 
 Example OpenCode remote MCP configuration:
 
@@ -178,8 +205,10 @@ Example OpenCode remote MCP configuration:
 ```
 
 Store the `SANDWITCHES_MCP_TOKEN` value in the referenced secret file and keep
-that file readable only by its owner (`chmod 600`). The server is read-only:
-every tool is a query and no tool mutates recipes, tags, orders or accounts.
+that file readable only by its owner (`chmod 600`). For user-owned writes,
+provision a personal token in `api_tokens` (only its SHA-256 hash is stored)
+scoped to the owning account. MCP results never include passwords, email
+addresses, device/push tokens, order tracking tokens or raw secrets.
 
 ## Development setup
 

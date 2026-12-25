@@ -347,8 +347,9 @@ func setupRouter(cfg *config.Config, tel *telemetry.Telemetry) *gin.Engine {
 	router.GET("/thumb/*path", handlers.Thumbnail)
 	router.StaticFile("/favicon.ico", "static/icons/favicon.svg")
 
-	// Read-only MCP server (Streamable HTTP, JSON-RPC 2.0) guarded by the
-	// SANDWITCHES_MCP_TOKEN deployment bearer token. Registered before the
+	// MCP server (Streamable HTTP, JSON-RPC 2.0) guarded by bearer tokens: the
+	// optional SANDWITCHES_MCP_TOKEN deployment token (staff/operator) or hashed
+	// personal tokens in api_tokens (owning user + scopes). Registered before the
 	// browser-session, CSRF and SPA/static fallback middleware so cookies,
 	// CSRF tokens and OIDC redirects never apply to this route.
 	router.Any("/api/mcp", middleware.MCPAuth(), mcp.NewHandler(database.DB).Handle)

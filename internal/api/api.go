@@ -14,7 +14,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
-	"github.com/martynvdijke/sandwitches-go/internal/notifications"
 	"github.com/martynvdijke/sandwitches-go/internal/utils"
 	"gorm.io/gorm"
 )
@@ -116,20 +115,17 @@ func getSettings(c *gin.Context) {
 
 func updateSettings(c *gin.Context) {
 	user := middleware.GetUser(c)
-	if user == nil || !user.IsStaff {
-		apiError(c, http.StatusForbidden, "Not authorized")
-		return
-	}
-	var s database.Setting
-	database.DB.First(&s)
 	var input SettingUpdateInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	applySettingUpdates(&s, input)
-	database.DB.Save(&s)
-	c.JSON(http.StatusOK, settingToDTO(&s))
+	s, err := UpdateSettings(database.DB, user, input)
+	if err != nil {
+		writeMutationError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, settingToDTO(s))
 }
 
 func me(c *gin.Context) {
@@ -305,38 +301,12 @@ func createRecipe(c *gin.Context) {
 		return
 	}
 
-	if strings.TrimSpace(input.Title) == "" {
-		apiError(c, http.StatusBadRequest, "title is required")
+	r, err := CreateRecipe(database.DB, user, input, imagePath)
+	if err != nil {
+		writeMutationError(c, err)
 		return
 	}
-	if input.Servings < 1 {
-		input.Servings = 1
-	}
-
-	r := database.Recipe{
-		Title:        input.Title,
-		Description:  input.Description,
-		Ingredients:  input.Ingredients,
-		Instructions: input.Instructions,
-		Servings:     input.Servings,
-		Price:        input.Price,
-		Image:        imagePath,
-		IsApproved:   true,
-	}
-	r.UploadedByID = &user.ID
-	if err := database.DB.Create(&r).Error; err != nil {
-		apiError(c, http.StatusInternalServerError, "Could not create recipe")
-		return
-	}
-
-	attachRecipeTags(r.ID, input.Tags)
-
-	// Announce the recipe to users who opted in. Admin-created recipes are
-	// announced too: this endpoint is the API equivalent of publishing.
-	notifications.Default().NotifyNewRecipe(user.ID, r.ID, r.Title, "/recipes/"+r.Slug)
-
-	database.DB.Preload("Tags").Preload("FavoritedBy").First(&r, r.ID)
-	c.JSON(http.StatusCreated, recipeToJSON(&r))
+	c.JSON(http.StatusCreated, recipeToJSON(r))
 }
 
 // parseRecipeMultipart reads the admin recipe form. The image is saved before
@@ -409,11 +379,15 @@ func splitTagNames(values []string) []string {
 	return tags
 }
 
-func attachRecipeTags(recipeID uint, tagNames []string) {
+func attachRecipeTags(db *gorm.DB, recipeID uint, tagNames []string) {
 	for _, tagName := range tagNames {
+		tagName = strings.TrimSpace(tagName)
+		if tagName == "" {
+			continue
+		}
 		var tag database.Tag
-		database.DB.Where("name = ?", tagName).FirstOrCreate(&tag, database.Tag{Name: tagName})
-		database.DB.Exec("INSERT INTO recipe_tags (recipe_id, tag_id) VALUES (?, ?)", recipeID, tag.ID)
+		db.Where("name = ?", tagName).FirstOrCreate(&tag, database.Tag{Name: tagName})
+		db.Exec("INSERT INTO recipe_tags (recipe_id, tag_id) VALUES (?, ?)", recipeID, tag.ID)
 	}
 }
 
@@ -429,78 +403,27 @@ func getRecipe(c *gin.Context) {
 
 func updateRecipe(c *gin.Context) {
 	user := middleware.GetUser(c)
-	if user == nil {
-		apiError(c, http.StatusForbidden, "Not authorized")
-		return
-	}
 	id, _ := strconv.Atoi(c.Param("id"))
-	var r database.Recipe
-	if err := database.DB.First(&r, id).Error; err != nil {
-		apiError(c, http.StatusNotFound, "Recipe not found")
-		return
-	}
-	if !user.IsStaff && (r.UploadedByID == nil || *r.UploadedByID != user.ID) {
-		apiError(c, http.StatusForbidden, "Not authorized")
-		return
-	}
-
 	var input RecipeUpdateInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-
-	updates := map[string]interface{}{}
-	if input.Title != nil {
-		updates["title"] = *input.Title
+	r, err := UpdateRecipe(database.DB, user, uint(id), input)
+	if err != nil {
+		writeMutationError(c, err)
+		return
 	}
-	if input.Description != nil {
-		updates["description"] = *input.Description
-	}
-	if input.Ingredients != nil {
-		updates["ingredients"] = *input.Ingredients
-	}
-	if input.Instructions != nil {
-		updates["instructions"] = *input.Instructions
-	}
-	if input.Servings != nil {
-		updates["servings"] = *input.Servings
-	}
-	if input.Price != nil {
-		updates["price"] = *input.Price
-	}
-	database.DB.Model(&r).Updates(updates)
-
-	if input.Tags != nil {
-		database.DB.Exec("DELETE FROM recipe_tags WHERE recipe_id = ?", r.ID)
-		for _, tagName := range *input.Tags {
-			var tag database.Tag
-			database.DB.Where("name = ?", tagName).FirstOrCreate(&tag, database.Tag{Name: tagName})
-			database.DB.Exec("INSERT INTO recipe_tags (recipe_id, tag_id) VALUES (?, ?)", r.ID, tag.ID)
-		}
-	}
-
-	database.DB.Preload("Tags").Preload("FavoritedBy").First(&r, id)
-	c.JSON(http.StatusOK, recipeToJSON(&r))
+	c.JSON(http.StatusOK, recipeToJSON(r))
 }
 
 func deleteRecipe(c *gin.Context) {
 	user := middleware.GetUser(c)
-	if user == nil {
-		apiError(c, http.StatusForbidden, "Not authorized")
-		return
-	}
 	id, _ := strconv.Atoi(c.Param("id"))
-	var r database.Recipe
-	if err := database.DB.First(&r, id).Error; err != nil {
-		apiError(c, http.StatusNotFound, "Recipe not found")
+	if err := DeleteRecipe(database.DB, user, uint(id)); err != nil {
+		writeMutationError(c, err)
 		return
 	}
-	if !user.IsStaff && (r.UploadedByID == nil || *r.UploadedByID != user.ID) {
-		apiError(c, http.StatusForbidden, "Not authorized")
-		return
-	}
-	database.DB.Delete(&r)
 	c.JSON(http.StatusNoContent, nil)
 }
 
@@ -578,6 +501,7 @@ func createRating(c *gin.Context) {
 
 	var score float64
 	var comment string
+	var imagePath string
 	isMultipart := strings.HasPrefix(c.Request.Header.Get("Content-Type"), "multipart/form-data") || strings.HasPrefix(c.ContentType(), "multipart/form-data")
 
 	if isMultipart {
@@ -593,6 +517,15 @@ func createRating(c *gin.Context) {
 			return
 		}
 		comment = c.PostForm("comment")
+		if file, err := c.FormFile("image"); err == nil && file != nil {
+			dir := filepath.Join(mediaRoot, "ratings")
+			if mediaRoot == "" {
+				dir = filepath.Join("media", "ratings")
+			}
+			if saved, err := utils.SaveUploadedFile(file, dir, "ratings"); err == nil {
+				imagePath = saved
+			}
+		}
 	} else {
 		var input RatingInput
 		if err := c.ShouldBindJSON(&input); err != nil {
@@ -603,29 +536,12 @@ func createRating(c *gin.Context) {
 		comment = input.Comment
 	}
 
-	var rating database.Rating
-	database.DB.Where("recipe_id = ? AND user_id = ?", id, user.ID).First(&rating)
-	rating.RecipeID = uint(id)
-	rating.UserID = user.ID
-	rating.Score = score
-	rating.Comment = comment
-
-	if isMultipart {
-		if file, err := c.FormFile("image"); err == nil && file != nil {
-			dir := filepath.Join(mediaRoot, "ratings")
-			if mediaRoot == "" {
-				dir = filepath.Join("media", "ratings")
-			}
-			if imgPath, err := utils.SaveUploadedFile(file, dir, "ratings"); err == nil {
-				rating.Image = imgPath
-			}
-		}
+	rating, err := UpsertRating(database.DB, user, uint(id), score, comment, imagePath)
+	if err != nil {
+		writeMutationError(c, err)
+		return
 	}
-
-	database.DB.Save(&rating)
-
-	rating.User = *user
-	c.JSON(http.StatusCreated, ratingToDTO(&rating))
+	c.JSON(http.StatusCreated, ratingToDTO(rating))
 }
 
 func getRecipeRatings(c *gin.Context) {
@@ -739,10 +655,6 @@ func getTags(c *gin.Context) {
 
 func createTag(c *gin.Context) {
 	user := middleware.GetUser(c)
-	if user == nil || !user.IsStaff {
-		apiError(c, http.StatusForbidden, "Not authorized")
-		return
-	}
 	var input struct {
 		Name string `json:"name" binding:"required"`
 	}
@@ -750,9 +662,12 @@ func createTag(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	tag := database.Tag{Name: input.Name}
-	database.DB.Create(&tag)
-	c.JSON(http.StatusCreated, tagToDTO(&tag))
+	tag, err := CreateTag(database.DB, user, input.Name)
+	if err != nil {
+		writeMutationError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, tagToDTO(tag))
 }
 
 func getTag(c *gin.Context) {
@@ -767,16 +682,7 @@ func getTag(c *gin.Context) {
 
 func updateTag(c *gin.Context) {
 	user := middleware.GetUser(c)
-	if user == nil || !user.IsStaff {
-		apiError(c, http.StatusForbidden, "Not authorized")
-		return
-	}
 	id, _ := strconv.Atoi(c.Param("id"))
-	var tag database.Tag
-	if err := database.DB.First(&tag, id).Error; err != nil {
-		apiError(c, http.StatusNotFound, "Tag not found")
-		return
-	}
 	var input struct {
 		Name string `json:"name"`
 	}
@@ -784,19 +690,21 @@ func updateTag(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	tag.Name = input.Name
-	database.DB.Save(&tag)
-	c.JSON(http.StatusOK, tagToDTO(&tag))
+	tag, err := UpdateTag(database.DB, user, uint(id), input.Name)
+	if err != nil {
+		writeMutationError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, tagToDTO(tag))
 }
 
 func deleteTag(c *gin.Context) {
 	user := middleware.GetUser(c)
-	if user == nil || !user.IsStaff {
-		apiError(c, http.StatusForbidden, "Not authorized")
+	id, _ := strconv.Atoi(c.Param("id"))
+	if err := DeleteTag(database.DB, user, uint(id)); err != nil {
+		writeMutationError(c, err)
 		return
 	}
-	id, _ := strconv.Atoi(c.Param("id"))
-	database.DB.Delete(&database.Tag{}, id)
 	c.JSON(http.StatusNoContent, nil)
 }
 
@@ -845,39 +753,12 @@ func createOrder(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-
-	var recipe database.Recipe
-	if err := database.DB.First(&recipe, input.RecipeID).Error; err != nil {
-		apiError(c, http.StatusBadRequest, "Recipe not found")
+	order, err := CreateOrder(database.DB, user, uint(input.RecipeID))
+	if err != nil {
+		writeMutationError(c, err)
 		return
 	}
-
-	price := 0.0
-	if recipe.Price != nil {
-		price = *recipe.Price
-	}
-
-	tx := database.DB.Begin()
-	order := database.Order{UserID: user.ID, Status: "PENDING", TotalPrice: price}
-	if err := tx.Create(&order).Error; err != nil {
-		tx.Rollback()
-		apiError(c, http.StatusInternalServerError, "Failed to create order")
-		return
-	}
-	if err := tx.Create(&database.OrderItem{OrderID: order.ID, RecipeID: recipe.ID, Quantity: 1, Price: price}).Error; err != nil {
-		tx.Rollback()
-		apiError(c, http.StatusInternalServerError, "Failed to create order")
-		return
-	}
-	if err := tx.Commit().Error; err != nil {
-		apiError(c, http.StatusInternalServerError, "Failed to create order")
-		return
-	}
-
-	notifications.Default().NotifyNewOrder(order.ID,
-		user.Username+" placed order #"+strconv.Itoa(int(order.ID)), "/dashboard/orders")
-
-	c.JSON(http.StatusCreated, orderToDTO(&order))
+	c.JSON(http.StatusCreated, orderToDTO(order))
 }
 
 func getOrder(c *gin.Context) {
@@ -901,10 +782,6 @@ func getOrder(c *gin.Context) {
 
 func updateOrderStatus(c *gin.Context) {
 	user := middleware.GetUser(c)
-	if user == nil || !user.IsStaff {
-		apiError(c, http.StatusForbidden, "Not authorized")
-		return
-	}
 	id, _ := strconv.Atoi(c.Param("id"))
 	var input struct {
 		Status string `json:"status" binding:"required"`
@@ -913,8 +790,12 @@ func updateOrderStatus(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	database.DB.Model(&database.Order{}).Where("id = ?", id).Update("status", input.Status)
-	c.JSON(http.StatusOK, gin.H{"status": input.Status})
+	order, err := UpdateOrderStatus(database.DB, user, uint(id), input.Status)
+	if err != nil {
+		writeMutationError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": order.Status})
 }
 
 func getCart(c *gin.Context) {
@@ -962,22 +843,12 @@ func addToCartAPI(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	if input.Quantity < 1 {
-		input.Quantity = 1
+	item, err := AddCartItem(database.DB, user, uint(input.RecipeID), input.Quantity)
+	if err != nil {
+		writeMutationError(c, err)
+		return
 	}
-
-	var item database.CartItem
-	result := database.DB.Where("user_id = ? AND recipe_id = ?", user.ID, input.RecipeID).First(&item)
-	if result.Error == gorm.ErrRecordNotFound {
-		item = database.CartItem{UserID: user.ID, RecipeID: uint(input.RecipeID), Quantity: input.Quantity}
-		database.DB.Create(&item)
-	} else {
-		item.Quantity += input.Quantity
-		database.DB.Save(&item)
-	}
-
-	database.DB.Preload("Recipe.Tags").Preload("Recipe.FavoritedBy").First(&item, item.ID)
-	c.JSON(http.StatusCreated, cartItemToDTO(&item))
+	c.JSON(http.StatusCreated, cartItemToDTO(item))
 }
 
 type CartItemUpdateInput struct {
@@ -986,35 +857,26 @@ type CartItemUpdateInput struct {
 
 func updateCartAPI(c *gin.Context) {
 	user := middleware.GetUser(c)
-	if user == nil {
-		apiError(c, http.StatusForbidden, "Please sign in")
-		return
-	}
 	id, _ := strconv.Atoi(c.Param("id"))
-	var item database.CartItem
-	if err := database.DB.Where("id = ? AND user_id = ?", id, user.ID).First(&item).Error; err != nil {
-		apiError(c, http.StatusNotFound, "Cart item not found")
-		return
-	}
 	var input CartItemUpdateInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	item.Quantity = input.Quantity
-	database.DB.Save(&item)
-
-	database.DB.Preload("Recipe.Tags").Preload("Recipe.FavoritedBy").First(&item, item.ID)
-	c.JSON(http.StatusOK, cartItemToDTO(&item))
+	item, err := UpdateCartItem(database.DB, user, uint(id), input.Quantity)
+	if err != nil {
+		writeMutationError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, cartItemToDTO(item))
 }
 
 func deleteCartAPI(c *gin.Context) {
 	user := middleware.GetUser(c)
-	if user == nil {
-		apiError(c, http.StatusForbidden, "Please sign in")
+	id, _ := strconv.Atoi(c.Param("id"))
+	if err := RemoveCartItem(database.DB, user, uint(id)); err != nil {
+		writeMutationError(c, err)
 		return
 	}
-	id, _ := strconv.Atoi(c.Param("id"))
-	database.DB.Where("id = ? AND user_id = ?", id, user.ID).Delete(&database.CartItem{})
 	c.JSON(http.StatusNoContent, nil)
 }
