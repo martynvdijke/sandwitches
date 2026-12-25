@@ -1,3 +1,10 @@
+# [3.26.0](https://github.com/martynvdijke/sandwitches/compare/v3.25.0...v3.26.0) (2026-12-25)
+
+
+### Features
+
+* **mcp:** add write tools and scoped user tokens ([#249](https://github.com/martynvdijke/sandwitches/issues/249)) ([e2cb0c6](https://github.com/martynvdijke/sandwitches/commit/e2cb0c63068c7a83a5fd1f68951380831d55d2c4))
+
 # [3.25.0](https://github.com/martynvdijke/sandwitches/compare/v3.24.0...v3.25.0) (2026-12-24)
 
 

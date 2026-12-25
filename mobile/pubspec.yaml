@@ -1,7 +1,7 @@
 name: sandwitches
 description: "Sandwitches native Android client"
 publish_to: 'none'
-version: 3.25.0+3025000
+version: 3.26.0+3026000
 environment:
   sdk: ^3.13.2
 dependencies:
