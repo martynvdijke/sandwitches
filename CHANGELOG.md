@@ -1,3 +1,10 @@
+## [3.26.3](https://github.com/martynvdijke/sandwitches/compare/v3.26.2...v3.26.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **play-store:** publish releases to the closed testing track by default ([8322973](https://github.com/martynvdijke/sandwitches/commit/8322973edd79aead4170f37afc85e4f915778ca3))
+
 ## [3.26.2](https://github.com/martynvdijke/sandwitches/compare/v3.26.1...v3.26.2) (2026-12-25)
 
 ## [3.26.1](https://github.com/martynvdijke/sandwitches/compare/v3.26.0...v3.26.1) (2026-12-25)
