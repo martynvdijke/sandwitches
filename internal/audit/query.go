@@ -72,7 +72,7 @@ func List(db *gorm.DB, f Filters) (Page, error) {
 	query := db.Model(&database.AuditLog{})
 
 	if actor := strings.TrimSpace(f.Actor); actor != "" {
-		if id, err := strconv.ParseUint(actor, 10, 64); err == nil {
+		if id, err := strconv.ParseUint(actor, 10, 32); err == nil {
 			query = query.Where("actor_id = ? OR actor_username LIKE ?", uint(id), "%"+actor+"%")
 		} else {
 			query = query.Where("actor_username LIKE ?", "%"+actor+"%")
