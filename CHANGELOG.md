@@ -1,3 +1,10 @@
+# [3.27.0](https://github.com/martynvdijke/sandwitches/compare/v3.26.5...v3.27.0) (2026-12-28)
+
+
+### Features
+
+* add account and operation audit logging ([#253](https://github.com/martynvdijke/sandwitches/issues/253)) ([245e68f](https://github.com/martynvdijke/sandwitches/commit/245e68f00f17504287c58395f14195a9486da306))
+
 ## [3.26.5](https://github.com/martynvdijke/sandwitches/compare/v3.26.4...v3.26.5) (2026-12-27)
 
 
