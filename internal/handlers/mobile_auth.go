@@ -5,11 +5,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
 )
@@ -100,19 +102,23 @@ func MobileAuthExchange(c *gin.Context) {
 		Code string `json:"code" form:"code"`
 	}
 	if err := c.ShouldBind(&req); err != nil || strings.TrimSpace(req.Code) == "" {
+		audit.LogAuthFailure(c, "auth.mobile.exchange.failure", "", "mobile sign-in exchange rejected: invalid code", audit.OutcomeDenied, "invalid_code", nil)
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_code"})
 		return
 	}
 	user, err := consumeMobileAuthCode(req.Code)
 	if err != nil {
 		if errors.Is(err, errMobileUserInactive) {
+			audit.LogAuthFailure(c, "auth.mobile.exchange.failure", "", "mobile sign-in exchange rejected: inactive user", audit.OutcomeDenied, "inactive_user", nil)
 			c.JSON(http.StatusForbidden, gin.H{"error": "inactive_user"})
 			return
 		}
 		if errors.Is(err, errMobileCodeInvalid) {
+			audit.LogAuthFailure(c, "auth.mobile.exchange.failure", "", "mobile sign-in exchange rejected: invalid code", audit.OutcomeDenied, "invalid_code", nil)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_code"})
 			return
 		}
+		audit.LogAuthFailure(c, "auth.mobile.exchange.failure", "", "mobile sign-in exchange failed: server error", audit.OutcomeFailure, "server_error", nil)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "server_error"})
 		return
 	}
@@ -124,5 +130,7 @@ func MobileAuthExchange(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "session_error"})
 		return
 	}
+	audit.LogForUser(c, user, "oidc", "auth.mobile.exchange", "user", strconv.FormatUint(uint64(user.ID), 10),
+		user.Username+" exchanged a mobile sign-in code", audit.OutcomeSuccess, nil)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

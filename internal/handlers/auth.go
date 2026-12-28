@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
 	"github.com/martynvdijke/sandwitches-go/internal/tasks"
@@ -76,10 +77,12 @@ func Signup(c *gin.Context) {
 	td := utils.NewTemplateData(c)
 	var form SignupForm
 	if err := c.ShouldBind(&form); err != nil {
+		audit.LogAuthFailure(c, "auth.signup.failure", form.Username, "signup rejected: invalid form", audit.OutcomeFailure, "invalid_form", nil)
 		c.HTML(http.StatusOK, "signup.html", td.With("error", err.Error()).With("form", form).ToGinH())
 		return
 	}
 	if !form.AcceptTerms {
+		audit.LogAuthFailure(c, "auth.signup.failure", form.Username, "signup rejected: terms not accepted", audit.OutcomeFailure, "terms_not_accepted", nil)
 		c.HTML(http.StatusOK, "signup.html", td.With("error", "You must accept the Terms of use and Privacy policy.").With("form", form).ToGinH())
 		return
 	}
@@ -87,12 +90,14 @@ func Signup(c *gin.Context) {
 	var count int64
 	database.DB.Model(&database.User{}).Where("username = ?", form.Username).Count(&count)
 	if count > 0 {
+		audit.LogAuthFailure(c, "auth.signup.failure", form.Username, "signup rejected: username already taken", audit.OutcomeFailure, "username_taken", nil)
 		c.HTML(http.StatusOK, "signup.html", td.With("error", "Username already taken").With("form", form).ToGinH())
 		return
 	}
 
 	hashed, err := bcrypt.GenerateFromPassword([]byte(form.Password1), bcrypt.DefaultCost)
 	if err != nil {
+		audit.LogAuthFailure(c, "auth.signup.failure", form.Username, "signup failed: server error", audit.OutcomeFailure, "server_error", nil)
 		c.HTML(http.StatusOK, "signup.html", td.With("error", "Server error").With("form", form).ToGinH())
 		return
 	}
@@ -112,6 +117,7 @@ func Signup(c *gin.Context) {
 	}
 
 	if err := database.DB.Create(&user).Error; err != nil {
+		audit.LogAuthFailure(c, "auth.signup.failure", form.Username, "signup failed: could not create account", audit.OutcomeFailure, "create_failed", nil)
 		c.HTML(http.StatusOK, "signup.html", td.With("error", "Could not create account").With("form", form).ToGinH())
 		return
 	}
@@ -128,6 +134,9 @@ func Signup(c *gin.Context) {
 		c.HTML(http.StatusOK, "signup.html", td.With("error", "Session error").ToGinH())
 		return
 	}
+
+	audit.LogForUser(c, &user, "password", "auth.signup", "user", strconv.FormatUint(uint64(user.ID), 10),
+		user.Username+" created account", audit.OutcomeSuccess, map[string]any{"email": user.Email})
 
 	utils.AddFlash(c, "success", "Welcome to Sandwitches!")
 	c.Redirect(http.StatusFound, "/")
@@ -215,6 +224,7 @@ func Login(c *gin.Context) {
 			seconds = 1
 		}
 		c.Header("Retry-After", strconv.Itoa(seconds))
+		audit.LogAuthFailure(c, "auth.login.failure", form.Username, "login blocked for "+form.Username+": rate limited", audit.OutcomeDenied, "rate_limited", nil)
 		c.HTML(http.StatusTooManyRequests, "login.html", demoLoginData(td.
 			With("error", "Too many failed login attempts. Please try again later.").
 			With("next", safeNext(form.Next)).
@@ -225,12 +235,14 @@ func Login(c *gin.Context) {
 	var user database.User
 	if err := database.DB.Where("username = ?", form.Username).First(&user).Error; err != nil {
 		loginLimiter.Failure(c.ClientIP(), form.Username)
+		audit.LogAuthFailure(c, "auth.login.failure", form.Username, "failed login for "+form.Username+": invalid credentials", audit.OutcomeFailure, "invalid_credentials", nil)
 		c.HTML(http.StatusOK, "login.html", demoLoginData(td.With("error", "Invalid username or password").With("next", safeNext(form.Next)).With("form", form).ToGinH()))
 		return
 	}
 
 	if !verifyPassword(user.Password, form.Password) {
 		loginLimiter.Failure(c.ClientIP(), form.Username)
+		audit.LogAuthFailure(c, "auth.login.failure", form.Username, "failed login for "+form.Username+": invalid credentials", audit.OutcomeFailure, "invalid_credentials", nil)
 		c.HTML(http.StatusOK, "login.html", demoLoginData(td.With("error", "Invalid username or password").With("next", safeNext(form.Next)).With("form", form).ToGinH()))
 		return
 	}
@@ -248,11 +260,18 @@ func Login(c *gin.Context) {
 		return
 	}
 
+	audit.LogForUser(c, &user, "password", "auth.login.success", "user", strconv.FormatUint(uint64(user.ID), 10),
+		user.Username+" signed in", audit.OutcomeSuccess, nil)
+
 	utils.AddFlash(c, "success", "Welcome back, "+user.Username+"!")
 	c.Redirect(http.StatusFound, safeNext(form.Next))
 }
 
 func Logout(c *gin.Context) {
+	if user := middleware.GetUser(c); user != nil {
+		audit.LogForUser(c, user, "", "auth.logout", "user", strconv.FormatUint(uint64(user.ID), 10),
+			user.Username+" signed out", audit.OutcomeSuccess, nil)
+	}
 	session := sessions.Default(c)
 	session.Clear()
 	_ = session.Save()
@@ -324,6 +343,7 @@ func ForgotPassword(c *gin.Context) {
 
 	var user database.User
 	if err := database.DB.Where("email = ?", form.Email).First(&user).Error; err != nil {
+		audit.LogAuthFailure(c, "auth.password.forgot", "", "password reset requested for unknown email", audit.OutcomeFailure, "unknown_email", nil)
 		c.HTML(http.StatusOK, "forgot_password.html", td.ToGinH())
 		return
 	}
@@ -361,6 +381,9 @@ func ForgotPassword(c *gin.Context) {
 		log.Printf("[password-reset] reset link for %s: %s", user.Email, resetURL)
 	}
 
+	audit.LogForUser(c, &user, "password", "auth.password.forgot", "user", strconv.FormatUint(uint64(user.ID), 10),
+		user.Username+" requested a password reset", audit.OutcomeSuccess, map[string]any{"email_sent": tasks.EmailEnabled()})
+
 	c.HTML(http.StatusOK, "forgot_password.html", td.ToGinH())
 }
 
@@ -384,12 +407,14 @@ func ResetPassword(c *gin.Context) {
 	td := utils.NewTemplateData(c)
 	var form ResetPasswordForm
 	if err := c.ShouldBind(&form); err != nil {
+		audit.LogAuthFailure(c, "auth.password.reset.failure", "", "password reset rejected: invalid form", audit.OutcomeFailure, "invalid_form", nil)
 		c.HTML(http.StatusOK, "reset_password.html", td.With("error", "Passwords must match and be at least 8 characters.").With("token", form.Token).ToGinH())
 		return
 	}
 
 	rt, err := validResetToken(form.Token)
 	if err != nil {
+		audit.LogAuthFailure(c, "auth.password.reset.failure", "", "password reset rejected: invalid or expired token", audit.OutcomeDenied, "invalid_token", nil)
 		c.HTML(http.StatusOK, "reset_password.html", td.With("error", "This reset link is invalid or has expired.").With("token", form.Token).ToGinH())
 		return
 	}
@@ -417,6 +442,14 @@ func ResetPassword(c *gin.Context) {
 		Update("used_at", now)
 	database.DB.Model(&database.PasswordResetToken{}).Where("id = ?", rt.ID).Update("used_at", now)
 
+	var resetUser database.User
+	if err := database.DB.First(&resetUser, rt.UserID).Error; err == nil {
+		audit.LogForUser(c, &resetUser, "password", "auth.password.reset", "user", strconv.FormatUint(uint64(resetUser.ID), 10),
+			resetUser.Username+" reset their password", audit.OutcomeSuccess, nil)
+	} else {
+		audit.LogOutcome(c, "auth.password.reset", "user", strconv.FormatUint(uint64(rt.UserID), 10), "password reset completed", audit.OutcomeSuccess, nil)
+	}
+
 	utils.AddFlash(c, "success", "Password reset. You can log in now.")
 	c.Redirect(http.StatusFound, "/login")
 }
@@ -443,10 +476,12 @@ func Setup(c *gin.Context) {
 
 	var form SignupForm
 	if err := c.ShouldBind(&form); err != nil {
+		audit.LogAuthFailure(c, "auth.setup.failure", form.Username, "first-admin setup rejected: invalid form", audit.OutcomeFailure, "invalid_form", nil)
 		c.HTML(http.StatusOK, "setup.html", td.With("error", err.Error()).With("form", form).ToGinH())
 		return
 	}
 	if !form.AcceptTerms {
+		audit.LogAuthFailure(c, "auth.setup.failure", form.Username, "first-admin setup rejected: terms not accepted", audit.OutcomeFailure, "terms_not_accepted", nil)
 		c.HTML(http.StatusOK, "setup.html", td.With("error", "You must accept the Terms of use and Privacy policy.").With("form", form).ToGinH())
 		return
 	}
@@ -473,6 +508,9 @@ func Setup(c *gin.Context) {
 	session := sessions.Default(c)
 	middleware.SetSessionUser(session, &user)
 	_ = session.Save()
+
+	audit.LogForUser(c, &user, "password", "auth.setup", "user", strconv.FormatUint(uint64(user.ID), 10),
+		user.Username+" created the first admin account", audit.OutcomeSuccess, map[string]any{"email": user.Email, "role": "superuser"})
 
 	utils.AddFlash(c, "success", "Admin account created")
 	c.Redirect(http.StatusFound, "/dashboard/")

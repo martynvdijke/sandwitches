@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
 	"github.com/martynvdijke/sandwitches-go/internal/utils"
@@ -20,11 +21,26 @@ func UserProfile(c *gin.Context) {
 	td := utils.NewTemplateData(c)
 
 	if c.Request.Method == "POST" {
-		user.FirstName = c.PostForm("first_name")
-		user.LastName = c.PostForm("last_name")
-		user.Email = c.PostForm("email")
-		user.Bio = c.PostForm("bio")
+		changed := []string{}
+		if v := c.PostForm("first_name"); v != user.FirstName {
+			changed = append(changed, "first_name")
+			user.FirstName = v
+		}
+		if v := c.PostForm("last_name"); v != user.LastName {
+			changed = append(changed, "last_name")
+			user.LastName = v
+		}
+		if v := c.PostForm("email"); v != user.Email {
+			changed = append(changed, "email")
+			user.Email = v
+		}
+		if v := c.PostForm("bio"); v != user.Bio {
+			changed = append(changed, "bio")
+			user.Bio = v
+		}
 		database.DB.Save(user)
+		audit.Log(c, "user.profile.update", "user", strconv.FormatUint(uint64(user.ID), 10),
+			user.Username+" updated their profile", map[string]any{"changed_fields": changed})
 		utils.AddFlash(c, "success", "Profile updated")
 		c.Redirect(http.StatusFound, "/profile")
 		return
@@ -81,6 +97,16 @@ func UserSettings(c *gin.Context) {
 		user.NotifyWeb = c.PostForm("notify_web") != ""
 		user.NotifyPush = c.PostForm("notify_push") != ""
 		database.DB.Save(user)
+		audit.Log(c, "user.settings.update", "user", strconv.FormatUint(uint64(user.ID), 10),
+			user.Username+" updated their settings", map[string]any{
+				"language":           user.Language,
+				"theme":              user.Theme,
+				"analytics_opt_out":  user.AnalyticsOptOut,
+				"notify_new_recipes": user.NotifyNewRecipes,
+				"notify_new_orders":  user.NotifyNewOrders,
+				"notify_web":         user.NotifyWeb,
+				"notify_push":        user.NotifyPush,
+			})
 		utils.AddFlash(c, "success", "Settings saved")
 		c.Redirect(http.StatusFound, "/settings")
 		return

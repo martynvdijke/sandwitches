@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/martynvdijke/sandwitches-go/internal/account"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
 	"github.com/martynvdijke/sandwitches-go/internal/tasks"
@@ -231,6 +232,15 @@ func AdminRecipeAdd(c *gin.Context) {
 		recipe.Slug = database.UniqueSlug(recipe.Title, nil)
 		database.DB.Create(&recipe)
 
+		operator := middleware.GetUser(c)
+		operatorName := "admin"
+		if operator != nil {
+			operatorName = operator.Username
+		}
+		audit.Log(c, "recipe.create", "recipe", strconv.FormatUint(uint64(recipe.ID), 10),
+			operatorName+" created recipe "+recipe.Title,
+			map[string]any{"recipe_id": recipe.ID, "title": recipe.Title, "approved": recipe.IsApproved})
+
 		tagStr := c.PostForm("tags_string")
 		if tagStr != "" {
 			for _, name := range strings.Split(tagStr, ",") {
@@ -317,6 +327,20 @@ func AdminRecipeEdit(c *gin.Context) {
 
 		database.DB.Save(&recipe)
 
+		changedFields := make([]string, 0, len(changes)+2)
+		for field := range changes {
+			changedFields = append(changedFields, field)
+		}
+		changedFields = append(changedFields, "is_highlighted", "is_approved")
+		operator := middleware.GetUser(c)
+		operatorName := "admin"
+		if operator != nil {
+			operatorName = operator.Username
+		}
+		audit.Log(c, "recipe.update", "recipe", strconv.FormatUint(uint64(recipe.ID), 10),
+			operatorName+" updated recipe "+recipe.Title,
+			map[string]any{"recipe_id": recipe.ID, "title": recipe.Title, "changed_fields": changedFields})
+
 		for field, oldVal := range changes {
 			newVal := ""
 			switch field {
@@ -364,7 +388,20 @@ func AdminRecipeEdit(c *gin.Context) {
 
 func AdminRecipeApprove(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
+	var recipe database.Recipe
+	_ = database.DB.First(&recipe, id).Error
 	database.DB.Model(&database.Recipe{}).Where("id = ?", id).Update("is_approved", true)
+	operator := middleware.GetUser(c)
+	operatorName := "admin"
+	if operator != nil {
+		operatorName = operator.Username
+	}
+	title := recipe.Title
+	if title == "" {
+		title = "recipe #" + strconv.Itoa(id)
+	}
+	audit.Log(c, "recipe.approve", "recipe", strconv.Itoa(id), operatorName+" approved recipe "+title,
+		map[string]any{"recipe_id": id, "title": title})
 	utils.AddFlash(c, "success", "Recipe approved")
 	c.Redirect(http.StatusFound, "/dashboard/approvals")
 }
@@ -393,9 +430,18 @@ func AdminRecipeRotate(c *gin.Context) {
 	imagePath := strings.TrimPrefix(recipe.Image, "/media/")
 	fullPath := filepath.Join(mediaRoot, imagePath)
 
+	directionLabel := "cw"
+	if !clockwise {
+		directionLabel = "ccw"
+	}
 	if err := utils.RotateImage(fullPath, clockwise); err != nil {
+		audit.LogOutcome(c, "recipe.rotate", "recipe", strconv.Itoa(id),
+			"image rotation failed for recipe "+recipe.Title, audit.OutcomeFailure,
+			map[string]any{"recipe_id": id, "title": recipe.Title, "direction": directionLabel, "reason": "rotate_failed"})
 		utils.AddFlash(c, "error", "Error rotating image: "+err.Error())
 	} else {
+		audit.Log(c, "recipe.rotate", "recipe", strconv.Itoa(id),
+			"rotated image for recipe "+recipe.Title, map[string]any{"recipe_id": id, "title": recipe.Title, "direction": directionLabel})
 		utils.AddFlash(c, "success", "Image rotated successfully")
 	}
 
@@ -406,7 +452,20 @@ func AdminRecipeDelete(c *gin.Context) {
 	td := utils.NewTemplateData(c)
 	id, _ := strconv.Atoi(c.Param("id"))
 	if c.Request.Method == "POST" {
+		var recipe database.Recipe
+		_ = database.DB.First(&recipe, id).Error
 		database.DB.Delete(&database.Recipe{}, id)
+		operator := middleware.GetUser(c)
+		operatorName := "admin"
+		if operator != nil {
+			operatorName = operator.Username
+		}
+		title := recipe.Title
+		if title == "" {
+			title = "recipe #" + strconv.Itoa(id)
+		}
+		audit.Log(c, "recipe.delete", "recipe", strconv.Itoa(id), operatorName+" deleted recipe "+title,
+			map[string]any{"recipe_id": id, "title": title})
 		utils.AddFlash(c, "success", "Recipe deleted")
 		c.Redirect(http.StatusFound, "/dashboard/recipes")
 		return
@@ -436,14 +495,44 @@ func AdminUserEdit(c *gin.Context) {
 	}
 
 	if c.Request.Method == "POST" {
-		user.Username = c.PostForm("username")
-		user.Email = c.PostForm("email")
-		user.FirstName = c.PostForm("first_name")
-		user.LastName = c.PostForm("last_name")
-		user.Bio = c.PostForm("bio")
-		user.IsStaff = c.PostForm("is_staff") != ""
-		user.IsActive = c.PostForm("is_active") != ""
+		changed := []string{}
+		if v := c.PostForm("username"); v != user.Username {
+			user.Username = v
+			changed = append(changed, "username")
+		}
+		if v := c.PostForm("email"); v != user.Email {
+			user.Email = v
+			changed = append(changed, "email")
+		}
+		if v := c.PostForm("first_name"); v != user.FirstName {
+			user.FirstName = v
+			changed = append(changed, "first_name")
+		}
+		if v := c.PostForm("last_name"); v != user.LastName {
+			user.LastName = v
+			changed = append(changed, "last_name")
+		}
+		if v := c.PostForm("bio"); v != user.Bio {
+			user.Bio = v
+			changed = append(changed, "bio")
+		}
+		if v := c.PostForm("is_staff") != ""; v != user.IsStaff {
+			user.IsStaff = v
+			changed = append(changed, "is_staff")
+		}
+		if v := c.PostForm("is_active") != ""; v != user.IsActive {
+			user.IsActive = v
+			changed = append(changed, "is_active")
+		}
 		database.DB.Save(&user)
+		operator := middleware.GetUser(c)
+		operatorName := "admin"
+		if operator != nil {
+			operatorName = operator.Username
+		}
+		audit.Log(c, "user.update", "user", strconv.FormatUint(uint64(user.ID), 10),
+			operatorName+" updated user "+user.Username,
+			map[string]any{"user_id": user.ID, "username": user.Username, "changed_fields": changed, "is_staff": user.IsStaff, "is_active": user.IsActive})
 		utils.AddFlash(c, "success", "User updated")
 		c.Redirect(http.StatusFound, "/dashboard/users")
 		return
@@ -457,7 +546,20 @@ func AdminUserDelete(c *gin.Context) {
 	currentUser := middleware.GetUser(c)
 	id, _ := strconv.Atoi(c.Param("id"))
 	if c.Request.Method == "POST" {
+		var target database.User
+		_ = database.DB.First(&target, id).Error
+		targetName := target.Username
+		if targetName == "" {
+			targetName = "user #" + strconv.Itoa(id)
+		}
+		operatorName := "admin"
+		if currentUser != nil {
+			operatorName = currentUser.Username
+		}
 		if currentUser != nil && currentUser.ID == uint(id) {
+			audit.LogOutcome(c, "user.delete.failure", "user", strconv.Itoa(id),
+				operatorName+" could not delete their own account", audit.OutcomeDenied,
+				map[string]any{"reason": "self_delete"})
 			utils.AddFlash(c, "error", "You cannot delete yourself.")
 			c.Redirect(http.StatusFound, "/dashboard/users")
 			return
@@ -469,12 +571,23 @@ func AdminUserDelete(c *gin.Context) {
 		// through another superuser account.
 		switch err := account.New(database.DB).Delete(uint(id)); err {
 		case nil:
+			audit.Log(c, "user.delete", "user", strconv.Itoa(id),
+				operatorName+" deleted user "+targetName, map[string]any{"user_id": id, "username": targetName})
 			utils.AddFlash(c, "success", "User deleted")
 		case account.ErrLastSuperuser:
+			audit.LogOutcome(c, "user.delete.failure", "user", strconv.Itoa(id),
+				operatorName+" could not delete the last superuser "+targetName, audit.OutcomeDenied,
+				map[string]any{"reason": "last_superuser", "user_id": id, "username": targetName})
 			utils.AddFlash(c, "error", "The last superuser cannot be deleted.")
 		case account.ErrDemoAccount:
+			audit.LogOutcome(c, "user.delete.failure", "user", strconv.Itoa(id),
+				operatorName+" could not delete the demo account "+targetName, audit.OutcomeDenied,
+				map[string]any{"reason": "demo_account", "user_id": id, "username": targetName})
 			utils.AddFlash(c, "error", "The demo account cannot be deleted.")
 		default:
+			audit.LogOutcome(c, "user.delete.failure", "user", strconv.Itoa(id),
+				operatorName+" could not delete user "+targetName, audit.OutcomeFailure,
+				map[string]any{"reason": "server_error", "user_id": id, "username": targetName})
 			utils.AddFlash(c, "error", "Could not delete user")
 		}
 		c.Redirect(http.StatusFound, "/dashboard/users")
@@ -498,7 +611,10 @@ func AdminTagList(c *gin.Context) {
 func AdminTagAdd(c *gin.Context) {
 	td := utils.NewTemplateData(c)
 	if c.Request.Method == "POST" {
-		database.DB.Create(&database.Tag{Name: c.PostForm("name")})
+		tag := database.Tag{Name: c.PostForm("name")}
+		database.DB.Create(&tag)
+		audit.Log(c, "tag.create", "tag", strconv.FormatUint(uint64(tag.ID), 10), "created tag "+tag.Name,
+			map[string]any{"tag_id": tag.ID, "name": tag.Name})
 		utils.AddFlash(c, "success", "Tag created")
 		c.Redirect(http.StatusFound, "/dashboard/tags")
 		return
@@ -516,8 +632,12 @@ func AdminTagEdit(c *gin.Context) {
 	}
 
 	if c.Request.Method == "POST" {
+		oldName := tag.Name
 		tag.Name = c.PostForm("name")
 		database.DB.Save(&tag)
+		audit.Log(c, "tag.update", "tag", strconv.FormatUint(uint64(tag.ID), 10),
+			"renamed tag "+oldName+" to "+tag.Name,
+			map[string]any{"tag_id": tag.ID, "old_name": oldName, "new_name": tag.Name})
 		utils.AddFlash(c, "success", "Tag updated")
 		c.Redirect(http.StatusFound, "/dashboard/tags")
 		return
@@ -532,7 +652,11 @@ func AdminTagDelete(c *gin.Context) {
 	td := utils.NewTemplateData(c)
 	id, _ := strconv.Atoi(c.Param("id"))
 	if c.Request.Method == "POST" {
+		var tag database.Tag
+		_ = database.DB.First(&tag, id).Error
 		database.DB.Delete(&database.Tag{}, id)
+		audit.Log(c, "tag.delete", "tag", strconv.Itoa(id), "deleted tag "+tag.Name,
+			map[string]any{"tag_id": id, "name": tag.Name})
 		utils.AddFlash(c, "success", "Tag deleted")
 		c.Redirect(http.StatusFound, "/dashboard/tags")
 		return
@@ -579,13 +703,24 @@ func AdminOrderList(c *gin.Context) {
 
 func AdminOrderUpdateStatus(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
+	operator := middleware.GetUser(c)
+	operatorName := "admin"
+	if operator != nil {
+		operatorName = operator.Username
+	}
 	var order database.Order
 	if err := database.DB.First(&order, id).Error; err != nil {
+		audit.LogOutcome(c, "order.status.update.failure", "order", strconv.Itoa(id),
+			operatorName+" could not update status of order #"+strconv.Itoa(id)+": not found",
+			audit.OutcomeFailure, map[string]any{"order_id": id, "reason": "not_found"})
 		c.Redirect(http.StatusFound, "/dashboard/orders")
 		return
 	}
 
 	if order.Status == "COMPLETED" || order.Status == "CANCELLED" {
+		audit.LogOutcome(c, "order.status.update.failure", "order", strconv.Itoa(id),
+			operatorName+" could not update order #"+strconv.Itoa(id)+": already "+order.Status,
+			audit.OutcomeFailure, map[string]any{"order_id": id, "reason": "final_status", "from_status": order.Status})
 		c.Redirect(http.StatusFound, "/dashboard/orders")
 		return
 	}
@@ -599,6 +734,9 @@ func AdminOrderUpdateStatus(c *gin.Context) {
 		}
 	}
 	if !valid {
+		audit.LogOutcome(c, "order.status.update.failure", "order", strconv.Itoa(id),
+			operatorName+" submitted an invalid status for order #"+strconv.Itoa(id),
+			audit.OutcomeFailure, map[string]any{"order_id": id, "reason": "invalid_status", "requested_status": newStatus})
 		c.Redirect(http.StatusFound, "/dashboard/orders")
 		return
 	}
@@ -610,6 +748,10 @@ func AdminOrderUpdateStatus(c *gin.Context) {
 	}
 	database.DB.Save(&order)
 
+	audit.Log(c, "order.status.update", "order", strconv.Itoa(id),
+		operatorName+" changed order #"+strconv.Itoa(id)+" status from "+oldStatus+" to "+newStatus,
+		map[string]any{"order_id": id, "order_user_id": order.UserID, "from_status": oldStatus, "to_status": newStatus})
+
 	utils.AddFlash(c, "success", fmt.Sprintf("Order #%d status updated: %s → %s", order.ID, oldStatus, newStatus))
 	c.Redirect(http.StatusFound, "/dashboard/orders")
 }
@@ -620,6 +762,7 @@ func AdminSettings(c *gin.Context) {
 	database.DB.First(&setting)
 
 	if c.Request.Method == "POST" {
+		before := setting
 		setting.SiteName = c.PostForm("site_name")
 		setting.SiteDescription = c.PostForm("site_description")
 		setting.Email = c.PostForm("email")
@@ -644,10 +787,57 @@ func AdminSettings(c *gin.Context) {
 		setting.NotifyNewOrders = c.PostForm("notify_new_orders") == "on"
 		setting.FCMEnabled = c.PostForm("fcm_enabled") == "on"
 		setting.FCMProjectID = c.PostForm("fcm_project_id")
+		fcmServiceAccountUpdated := false
 		if sa := c.PostForm("fcm_service_account_json"); sa != "" {
 			setting.FCMServiceAccountJSON = sa
+			fcmServiceAccountUpdated = true
 		}
 		database.DB.Save(&setting)
+
+		changed := []string{}
+		if setting.SiteName != before.SiteName {
+			changed = append(changed, "site_name")
+		}
+		if setting.SiteDescription != before.SiteDescription {
+			changed = append(changed, "site_description")
+		}
+		if setting.Email != before.Email {
+			changed = append(changed, "email")
+		}
+		if setting.LogLevel != before.LogLevel {
+			changed = append(changed, "log_level")
+		}
+		if setting.GotifyURL != before.GotifyURL {
+			changed = append(changed, "gotify_url")
+		}
+		if setting.GotifyToken != before.GotifyToken {
+			changed = append(changed, "gotify_token")
+		}
+		if setting.OTelEndpoint != before.OTelEndpoint || setting.OTelEnabled != before.OTelEnabled {
+			changed = append(changed, "otel")
+		}
+		if setting.SMTPEnabled != before.SMTPEnabled || setting.SMTPHost != before.SMTPHost ||
+			setting.SMTPPort != before.SMTPPort || setting.SMTPUser != before.SMTPUser ||
+			setting.SMTPFromEmail != before.SMTPFromEmail || setting.SMTPTLS != before.SMTPTLS ||
+			setting.SMTPPassword != before.SMTPPassword {
+			changed = append(changed, "smtp")
+		}
+		if setting.NotificationsEnabled != before.NotificationsEnabled ||
+			setting.NotifyNewRecipes != before.NotifyNewRecipes || setting.NotifyNewOrders != before.NotifyNewOrders {
+			changed = append(changed, "notifications")
+		}
+		if setting.FCMEnabled != before.FCMEnabled || setting.FCMProjectID != before.FCMProjectID || fcmServiceAccountUpdated {
+			changed = append(changed, "fcm")
+		}
+		audit.Log(c, "settings.update", "settings", "1", "updated instance settings", map[string]any{
+			"changed_fields":           changed,
+			"notifications_on":         setting.NotificationsEnabled,
+			"smtp_enabled":             setting.SMTPEnabled,
+			"fcm_enabled":              setting.FCMEnabled,
+			"otel_enabled":             setting.OTelEnabled,
+			"log_level":                setting.LogLevel,
+			"sensitive_fields_updated": setting.GotifyToken != before.GotifyToken || setting.SMTPPassword != before.SMTPPassword || fcmServiceAccountUpdated,
+		})
 		utils.AddFlash(c, "success", "Settings saved")
 		c.Redirect(http.StatusFound, "/dashboard/settings")
 		return
@@ -679,7 +869,11 @@ func AdminRatingDelete(c *gin.Context) {
 	td := utils.NewTemplateData(c)
 	id, _ := strconv.Atoi(c.Param("id"))
 	if c.Request.Method == "POST" {
+		var rating database.Rating
+		_ = database.DB.Preload("Recipe").First(&rating, id).Error
 		database.DB.Delete(&database.Rating{}, id)
+		audit.Log(c, "rating.delete", "rating", strconv.Itoa(id), "deleted rating #"+strconv.Itoa(id),
+			map[string]any{"rating_id": id, "recipe_id": rating.RecipeID, "recipe_title": rating.Recipe.Title, "rating_user_id": rating.UserID, "score": rating.Score})
 		utils.AddFlash(c, "success", "Rating deleted")
 		c.Redirect(http.StatusFound, "/dashboard/ratings")
 		return
@@ -719,17 +913,22 @@ func AdminTestEmail(c *gin.Context) {
 		to = user.Email
 	}
 	if to == "" {
+		audit.LogOutcome(c, "settings.test_email", "settings", "1", "test email not sent: no recipient configured",
+			audit.OutcomeFailure, map[string]any{"reason": "no_recipient"})
 		utils.AddFlash(c, "error", "No recipient email configured")
 		c.Redirect(http.StatusFound, "/dashboard/settings")
 		return
 	}
 	ec := database.GetEmailConfig()
 	if !ec.Enabled || ec.Host == "" {
+		audit.LogOutcome(c, "settings.test_email", "settings", "1", "test email not sent: SMTP not configured",
+			audit.OutcomeFailure, map[string]any{"reason": "smtp_not_configured", "to": to})
 		utils.AddFlash(c, "error", "SMTP not configured")
 		c.Redirect(http.StatusFound, "/dashboard/settings")
 		return
 	}
 	tasks.SendEmail(to, "Sandwitches test email", "This is a test email from Sandwitches SMTP settings.")
+	audit.Log(c, "settings.test_email", "settings", "1", "sent a test email to "+to, map[string]any{"to": to})
 	utils.AddFlash(c, "success", "Test email sent to "+to)
 	c.Redirect(http.StatusFound, "/dashboard/settings")
 }
@@ -751,8 +950,11 @@ func AdminLogs(c *gin.Context) {
 		if valid {
 			var setting database.Setting
 			database.DB.First(&setting)
+			previous := setting.LogLevel
 			setting.LogLevel = level
 			database.DB.Save(&setting)
+			audit.Log(c, "settings.log_level.update", "settings", "1", "changed logging level to "+level,
+				map[string]any{"from": previous, "to": level})
 			utils.AddFlash(c, "success", "Logging level updated to "+level)
 		} else {
 			utils.AddFlash(c, "error", "Invalid logging level")

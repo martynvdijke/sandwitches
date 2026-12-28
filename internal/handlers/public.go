@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
 	"github.com/martynvdijke/sandwitches-go/internal/notifications"
@@ -241,11 +242,17 @@ func ToggleFavorite(c *gin.Context) {
 	var count int64
 	database.DB.Table("user_favorites").Where("user_id = ? AND recipe_id = ?", user.ID, recipe.ID).Count(&count)
 
+	action := "recipe.favorite.add"
+	summary := user.Username + " favorited " + recipe.Title
 	if count > 0 {
 		database.DB.Exec("DELETE FROM user_favorites WHERE user_id = ? AND recipe_id = ?", user.ID, recipe.ID)
+		action = "recipe.favorite.remove"
+		summary = user.Username + " unfavorited " + recipe.Title
 	} else {
 		database.DB.Exec("INSERT INTO user_favorites (user_id, recipe_id) VALUES (?, ?)", user.ID, recipe.ID)
 	}
+	audit.Log(c, action, "recipe", strconv.FormatUint(uint64(recipe.ID), 10), summary,
+		map[string]any{"recipe_id": recipe.ID, "title": recipe.Title})
 
 	referer := c.GetHeader("Referer")
 	if referer != "" {
@@ -286,6 +293,14 @@ func RecipeRate(c *gin.Context) {
 	rating.Comment = comment
 
 	database.DB.Save(&rating)
+
+	audit.Log(c, "recipe.rate", "recipe", strconv.FormatUint(uint64(recipe.ID), 10),
+		user.Username+" rated "+recipe.Title, map[string]any{
+			"recipe_id": recipe.ID,
+			"title":     recipe.Title,
+			"score":     score,
+			"rating_id": rating.ID,
+		})
 
 	utils.AddFlash(c, "success", "Rating saved")
 	c.Redirect(http.StatusFound, "/recipes/"+recipe.Slug)
@@ -428,6 +443,14 @@ func Community(c *gin.Context) {
 			}
 		}
 
+		actor := "anonymous"
+		if user != nil {
+			actor = user.Username
+		}
+		audit.Log(c, "recipe.create", "recipe", strconv.FormatUint(uint64(recipe.ID), 10),
+			actor+" submitted community recipe "+recipe.Title,
+			map[string]any{"recipe_id": recipe.ID, "title": recipe.Title, "source": "community", "approved": false})
+
 		utils.AddFlash(c, "success", "Recipe submitted for approval")
 		c.Redirect(http.StatusFound, "/profile")
 		return
@@ -516,12 +539,20 @@ func AddToCart(c *gin.Context) {
 	var item database.CartItem
 	if err := database.DB.Where("user_id = ? AND recipe_id = ?", user.ID, recipe.ID).First(&item).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
-			database.DB.Create(&database.CartItem{UserID: user.ID, RecipeID: recipe.ID, Quantity: 1})
+			item = database.CartItem{UserID: user.ID, RecipeID: recipe.ID, Quantity: 1}
+			database.DB.Create(&item)
 		}
 	} else {
 		item.Quantity++
 		database.DB.Save(&item)
 	}
+
+	meta := map[string]any{"recipe_id": recipe.ID, "title": recipe.Title, "quantity": item.Quantity, "cart_item_id": item.ID}
+	if recipe.Price != nil {
+		meta["price"] = *recipe.Price
+	}
+	audit.Log(c, "cart.item.add", "cart_item", strconv.FormatUint(uint64(item.ID), 10),
+		user.Username+" added "+recipe.Title+" to cart (qty "+strconv.Itoa(item.Quantity)+")", meta)
 
 	c.Redirect(http.StatusFound, "/cart")
 }
@@ -534,7 +565,15 @@ func RemoveFromCart(c *gin.Context) {
 	}
 
 	id, _ := strconv.Atoi(c.Param("id"))
-	database.DB.Where("id = ? AND user_id = ?", id, user.ID).Delete(&database.CartItem{})
+	var item database.CartItem
+	if err := database.DB.Preload("Recipe").Where("id = ? AND user_id = ?", id, user.ID).First(&item).Error; err == nil {
+		database.DB.Where("id = ? AND user_id = ?", id, user.ID).Delete(&database.CartItem{})
+		audit.Log(c, "cart.item.remove", "cart_item", strconv.FormatUint(uint64(item.ID), 10),
+			user.Username+" removed "+item.Recipe.Title+" from cart",
+			map[string]any{"recipe_id": item.RecipeID, "title": item.Recipe.Title, "quantity": item.Quantity})
+	} else {
+		database.DB.Where("id = ? AND user_id = ?", id, user.ID).Delete(&database.CartItem{})
+	}
 	c.Redirect(http.StatusFound, "/cart")
 }
 
@@ -548,10 +587,25 @@ func UpdateCartQuantity(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
 	qty, _ := strconv.Atoi(c.PostForm("quantity"))
 
-	if qty <= 0 {
-		database.DB.Where("id = ? AND user_id = ?", id, user.ID).Delete(&database.CartItem{})
+	var item database.CartItem
+	if err := database.DB.Preload("Recipe").Where("id = ? AND user_id = ?", id, user.ID).First(&item).Error; err == nil {
+		if qty <= 0 {
+			database.DB.Where("id = ? AND user_id = ?", id, user.ID).Delete(&database.CartItem{})
+			audit.Log(c, "cart.item.remove", "cart_item", strconv.FormatUint(uint64(item.ID), 10),
+				user.Username+" removed "+item.Recipe.Title+" from cart",
+				map[string]any{"recipe_id": item.RecipeID, "title": item.Recipe.Title, "quantity": item.Quantity})
+		} else {
+			database.DB.Model(&database.CartItem{}).Where("id = ? AND user_id = ?", id, user.ID).Update("quantity", qty)
+			audit.Log(c, "cart.item.update", "cart_item", strconv.FormatUint(uint64(item.ID), 10),
+				user.Username+" updated "+item.Recipe.Title+" quantity to "+strconv.Itoa(qty),
+				map[string]any{"recipe_id": item.RecipeID, "title": item.Recipe.Title, "quantity": qty, "previous_quantity": item.Quantity})
+		}
 	} else {
-		database.DB.Model(&database.CartItem{}).Where("id = ? AND user_id = ?", id, user.ID).Update("quantity", qty)
+		if qty <= 0 {
+			database.DB.Where("id = ? AND user_id = ?", id, user.ID).Delete(&database.CartItem{})
+		} else {
+			database.DB.Model(&database.CartItem{}).Where("id = ? AND user_id = ?", id, user.ID).Update("quantity", qty)
+		}
 	}
 	c.Redirect(http.StatusFound, "/cart")
 }
@@ -571,6 +625,8 @@ func OrderRecipe(c *gin.Context) {
 	}
 
 	if recipe.Price == nil {
+		audit.LogOutcome(c, "order.create.failure", "order", "", user.Username+" could not order "+recipe.Title+": no price",
+			audit.OutcomeFailure, map[string]any{"recipe_id": recipe.ID, "title": recipe.Title, "reason": "no_price"})
 		utils.AddFlash(c, "error", "This recipe cannot be ordered because it has no price.")
 		c.Redirect(http.StatusFound, "/recipes/"+recipe.Slug)
 		return
@@ -583,6 +639,8 @@ func OrderRecipe(c *gin.Context) {
 	}
 	if err := tx.Create(&order).Error; err != nil {
 		tx.Rollback()
+		audit.LogOutcome(c, "order.create.failure", "order", "", user.Username+" could not order "+recipe.Title,
+			audit.OutcomeFailure, map[string]any{"recipe_id": recipe.ID, "title": recipe.Title, "reason": "create_failed"})
 		utils.AddFlash(c, "error", "Could not create order")
 		c.Redirect(http.StatusFound, "/recipes/"+recipe.Slug)
 		return
@@ -598,6 +656,20 @@ func OrderRecipe(c *gin.Context) {
 	tx.Model(&database.Recipe{}).Where("id = ?", recipe.ID).
 		UpdateColumn("daily_orders_count", gorm.Expr("daily_orders_count + 1"))
 	tx.Commit()
+
+	price := 0.0
+	if recipe.Price != nil {
+		price = *recipe.Price
+	}
+	lines := []map[string]any{{
+		"recipe_id": recipe.ID,
+		"title":     recipe.Title,
+		"quantity":  1,
+		"price":     price,
+	}}
+	audit.Log(c, "order.create", "order", strconv.FormatUint(uint64(order.ID), 10),
+		user.Username+" placed order #"+strconv.Itoa(int(order.ID))+" ("+audit.SummaryOrderLines(lines)+")",
+		map[string]any{"order_id": order.ID, "total": price, "lines": lines})
 
 	tasks.EnqueueNotifyOrder(order.ID)
 	notifications.Default().NotifyNewOrder(order.ID,
@@ -616,6 +688,8 @@ func Checkout(c *gin.Context) {
 	var items []database.CartItem
 	database.DB.Preload("Recipe").Where("user_id = ?", user.ID).Find(&items)
 	if len(items) == 0 {
+		audit.LogOutcome(c, "order.create.failure", "order", "", user.Username+" checked out an empty cart",
+			audit.OutcomeFailure, map[string]any{"reason": "empty_cart"})
 		c.Redirect(http.StatusFound, "/cart")
 		return
 	}
@@ -623,6 +697,8 @@ func Checkout(c *gin.Context) {
 	for _, item := range items {
 		if item.Recipe.MaxDailyOrders != nil && *item.Recipe.MaxDailyOrders > 0 {
 			if item.Recipe.DailyOrdersCount+item.Quantity > *item.Recipe.MaxDailyOrders {
+				audit.LogOutcome(c, "order.create.failure", "order", "", user.Username+" could not check out: "+item.Recipe.Title+" daily limit reached",
+					audit.OutcomeFailure, map[string]any{"reason": "daily_limit", "recipe_id": item.RecipeID, "title": item.Recipe.Title})
 				utils.AddFlash(c, "error", item.Recipe.Title+" has reached its daily order limit")
 				c.Redirect(http.StatusFound, "/cart")
 				return
@@ -635,17 +711,26 @@ func Checkout(c *gin.Context) {
 	order := database.Order{UserID: user.ID, Status: "PENDING"}
 	if err := tx.Create(&order).Error; err != nil {
 		tx.Rollback()
+		audit.LogOutcome(c, "order.create.failure", "order", "", user.Username+" checkout failed",
+			audit.OutcomeFailure, map[string]any{"reason": "create_failed"})
 		c.Redirect(http.StatusFound, "/cart")
 		return
 	}
 
 	var total float64
+	lines := make([]map[string]any, 0, len(items))
 	for _, item := range items {
 		price := 0.0
 		if item.Recipe.Price != nil {
 			price = *item.Recipe.Price
 		}
 		total += price * float64(item.Quantity)
+		lines = append(lines, map[string]any{
+			"recipe_id": item.RecipeID,
+			"title":     item.Recipe.Title,
+			"quantity":  item.Quantity,
+			"price":     price,
+		})
 
 		tx.Create(&database.OrderItem{
 			OrderID:  order.ID,
@@ -660,6 +745,10 @@ func Checkout(c *gin.Context) {
 	tx.Model(&order).Update("total_price", total)
 	tx.Where("user_id = ?", user.ID).Delete(&database.CartItem{})
 	tx.Commit()
+
+	audit.Log(c, "order.create", "order", strconv.FormatUint(uint64(order.ID), 10),
+		user.Username+" placed order #"+strconv.Itoa(int(order.ID))+" ("+audit.SummaryOrderLines(lines)+")",
+		map[string]any{"order_id": order.ID, "total": total, "lines": lines, "source": "checkout"})
 
 	tasks.EnqueueNotifyOrder(order.ID)
 	notifications.Default().NotifyNewOrder(order.ID,

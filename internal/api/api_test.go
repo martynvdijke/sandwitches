@@ -13,6 +13,7 @@ import (
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-contrib/sessions/cookie"
 	"github.com/gin-gonic/gin"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/config"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
@@ -40,9 +41,11 @@ func setupAPITest(t *testing.T) (*gin.Engine, func()) {
 	})
 
 	r := gin.New()
+	_ = middleware.ConfigureTrustedProxies(r, "none")
 	store := cookie.NewStore([]byte("api-test-key"))
 	r.Use(sessions.Sessions("sandwitches_session", store))
 	r.Use(middleware.OptionalAuth())
+	r.Use(audit.Middleware())
 
 	r.GET("/login", func(c *gin.Context) { c.String(200, "") })
 	r.POST("/login", func(c *gin.Context) {
@@ -113,6 +116,8 @@ func apiGet(t *testing.T, r *gin.Engine, path string, sessionCookie string) *htt
 	t.Helper()
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest("GET", path, nil)
+	req.RemoteAddr = "192.0.2.1:1234"
+	req.Header.Set("User-Agent", "sandwitches-api-test")
 	req.Header.Set("Content-Type", "application/json")
 	if sessionCookie != "" {
 		req.AddCookie(&http.Cookie{Name: "sandwitches_session", Value: sessionCookie})
@@ -126,6 +131,8 @@ func apiPost(t *testing.T, r *gin.Engine, path string, body interface{}, session
 	jsonBody, _ := json.Marshal(body)
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest("POST", path, strings.NewReader(string(jsonBody)))
+	req.RemoteAddr = "192.0.2.1:1234"
+	req.Header.Set("User-Agent", "sandwitches-api-test")
 	req.Header.Set("Content-Type", "application/json")
 	if sessionCookie != "" {
 		req.AddCookie(&http.Cookie{Name: "sandwitches_session", Value: sessionCookie})

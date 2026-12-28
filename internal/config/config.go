@@ -37,8 +37,11 @@ type Config struct {
 	StaticRoot         string
 	BaseDir            string
 	APICORSOrigins     string
-	APIRateLimitRate   float64
-	APIRateLimitBurst  float64
+	// TrustedProxies is a comma-separated list of proxy IPs/CIDRs whose
+	// X-Forwarded-For header is trusted. Empty uses loopback and RFC1918 ranges.
+	TrustedProxies    string
+	APIRateLimitRate  float64
+	APIRateLimitBurst float64
 
 	// Legal identity published on /privacy, /terms and /account/delete. Empty
 	// values fall back to neutral wording so a self-hosted instance can publish
@@ -90,6 +93,7 @@ func Load() *Config {
 		LanguageCode:              envOr("LANGUAGE_CODE", "en"),
 		BaseDir:                   baseDir,
 		APICORSOrigins:            os.Getenv("API_CORS_ORIGINS"),
+		TrustedProxies:            os.Getenv("TRUSTED_PROXIES"),
 		APIRateLimitRate:          envFloat("API_RATE_LIMIT_RATE", 10),
 		APIRateLimitBurst:         envFloat("API_RATE_LIMIT_BURST", 100),
 		LegalControllerName:       os.Getenv("LEGAL_CONTROLLER_NAME"),

@@ -81,6 +81,7 @@ func Init(cfg *config.Config) {
 		&RecipeHistory{},
 		&DeviceToken{},
 		&APIToken{},
+		&AuditLog{},
 	}
 	for _, m := range models {
 		if err := DB.AutoMigrate(m); err != nil {

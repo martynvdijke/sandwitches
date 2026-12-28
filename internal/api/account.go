@@ -2,11 +2,13 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
 	"github.com/martynvdijke/sandwitches-go/internal/account"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
 )
@@ -29,7 +31,11 @@ func deleteMe(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "Send {\"confirm\":\"your-username\"}")
 		return
 	}
+	uid := strconv.FormatUint(uint64(user.ID), 10)
 	if strings.TrimSpace(req.Confirm) != user.Username {
+		audit.LogOutcome(c, "account.delete.failure", "user", uid,
+			user.Username+" tried to delete their account with the wrong confirmation", audit.OutcomeFailure,
+			map[string]any{"reason": "confirmation_mismatch", "source": "api"})
 		apiError(c, http.StatusUnprocessableEntity, "Confirmation does not match the account username")
 		return
 	}
@@ -37,17 +43,28 @@ func deleteMe(c *gin.Context) {
 	err := account.New(database.DB).Delete(user.ID)
 	switch err {
 	case nil:
+		audit.LogForUser(c, user, "", "account.delete", "user", uid,
+			user.Username+" deleted their account", audit.OutcomeSuccess, map[string]any{"source": "api"})
 		session := sessions.Default(c)
 		session.Clear()
 		_ = session.Save()
 		c.Status(http.StatusNoContent)
 	case account.ErrLastSuperuser:
+		audit.LogOutcome(c, "account.delete.failure", "user", uid,
+			user.Username+" could not delete the last superuser account", audit.OutcomeDenied,
+			map[string]any{"reason": "last_superuser", "source": "api"})
 		apiError(c, http.StatusConflict, "The last superuser cannot be deleted")
 	case account.ErrDemoAccount:
+		audit.LogOutcome(c, "account.delete.failure", "user", uid,
+			user.Username+" could not delete the shared demo account", audit.OutcomeDenied,
+			map[string]any{"reason": "demo_account", "source": "api"})
 		apiError(c, http.StatusConflict, "The demo account cannot be deleted")
 	case account.ErrNotFound:
 		apiError(c, http.StatusNotFound, "Account not found")
 	default:
+		audit.LogOutcome(c, "account.delete.failure", "user", uid,
+			user.Username+" account deletion failed", audit.OutcomeFailure,
+			map[string]any{"reason": "server_error", "source": "api"})
 		apiError(c, http.StatusInternalServerError, "Could not delete the account")
 	}
 }
@@ -70,6 +87,8 @@ func exportMe(c *gin.Context) {
 		return
 	}
 
+	audit.Log(c, "account.export", "user", strconv.FormatUint(uint64(user.ID), 10),
+		user.Username+" exported their account data", map[string]any{"source": "api"})
 	name := exportFilename(user.Username)
 	c.Header("Content-Disposition", `attachment; filename="`+name+`"`)
 	c.Header("Cache-Control", "no-store")

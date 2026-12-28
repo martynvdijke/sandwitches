@@ -15,6 +15,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
 	"golang.org/x/crypto/bcrypt"
@@ -199,6 +200,7 @@ func clearOIDCCookies(c *gin.Context) {
 }
 
 func oidcFail(c *gin.Context, msg string) {
+	audit.LogAuthFailure(c, "auth.oidc.failure", "", "OIDC sign-in failed: "+msg, audit.OutcomeFailure, msg, nil)
 	mobile := isMobileOIDC(c)
 	clearOIDCCookies(c)
 	c.Header("Cache-Control", "no-store")
@@ -288,6 +290,8 @@ func OIDCCallback(c *gin.Context) {
 		oidcFail(c, "oidc_user")
 		return
 	}
+	audit.LogForUser(c, u, "oidc", "auth.oidc.callback", "user", strconv.FormatUint(uint64(u.ID), 10),
+		u.Username+" signed in with OIDC", audit.OutcomeSuccess, map[string]any{"auth_method": "oidc"})
 	mobile := isMobileOIDC(c)
 	clearOIDCCookies(c)
 	c.Header("Cache-Control", "no-store")

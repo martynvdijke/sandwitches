@@ -1,0 +1,51 @@
+{{ template "admin_head" . }}{{ template "admin_nav" . }}
+<main class="responsive">
+<div class="large-space"></div>
+<h4>Audit Log</h4>
+<div class="row wrap align-center">
+    <span class="chip round surface">{{ .total }} entries</span>
+</div>
+<div class="space"></div>
+<form method="get" class="row wrap align-center" style="gap:0.5rem">
+    <div class="field label border round small"><input name="actor" value="{{ .filters.actor }}"><label>Actor</label></div>
+    <div class="field label border round small"><input name="action" value="{{ .filters.action }}"><label>Action</label></div>
+    <div class="field label border round small"><input name="entity_type" value="{{ .filters.entity_type }}"><label>Entity type</label></div>
+    <div class="field label border round small"><input name="entity_id" value="{{ .filters.entity_id }}"><label>Entity ID</label></div>
+    <div class="field label border round small"><input name="ip" value="{{ .filters.ip }}"><label>IP</label></div>
+    <div class="field label border round small"><input name="status" value="{{ .filters.status }}"><label>Status</label></div>
+    <div class="field label border round small"><input type="date" name="from" value="{{ .filters.from }}"><label>From</label></div>
+    <div class="field label border round small"><input type="date" name="to" value="{{ .filters.to }}"><label>To</label></div>
+    <button type="submit" class="button round"><i>search</i> Filter</button>
+    <a href="/dashboard/audit" class="button border round"><i>clear</i> Reset</a>
+</form>
+<div class="space"></div>
+<table class="border striped">
+    <thead><tr><th>Time (UTC)</th><th>Actor</th><th>IP</th><th>Action</th><th>Entity</th><th>Summary</th><th>Status</th><th>Details</th></tr></thead>
+    <tbody>
+    {{ range .entries }}
+    <tr>
+        <td class="small-text">{{ .CreatedAt.UTC.Format "2006-01-02 15:04:05" }}</td>
+        <td class="small-text">{{ if .ActorUsername }}{{ .ActorUsername }}{{ else }}{{ .ActorType }}{{ end }}{{ if .ActorRole }} <span class="chip small round surface-variant">{{ .ActorRole }}</span>{{ end }}<br><span class="small-text italic">{{ .AuthMethod }}</span></td>
+        <td class="small-text">{{ .IP }}</td>
+        <td class="small-text"><code>{{ .Action }}</code></td>
+        <td class="small-text">{{ if .EntityType }}{{ .EntityType }}{{ if .EntityID }} #{{ .EntityID }}{{ end }}{{ end }}</td>
+        <td class="small-text">{{ .Summary }}</td>
+        <td><span class="chip small round {{ if eq .Outcome "success" }}primary{{ else if eq .Outcome "denied" }}error{{ else }}tertiary{{ end }}">{{ .Outcome }} {{ .HTTPStatus }}</span></td>
+        <td class="small-text"><code style="font-size:0.7em;white-space:pre-wrap">{{ .Metadata }}</code></td>
+    </tr>
+    {{ else }}
+    <tr><td colspan="8" class="center-align italic">No audit entries match these filters.</td></tr>
+    {{ end }}
+    </tbody>
+</table>
+{{ if .pagination }}
+<div class="center-align padding">
+    <nav>
+        {{ if gt .pagination.Page 1 }}<a href="?page={{ sub .pagination.Page 1 }}&actor={{ .filters.actor }}&action={{ .filters.action }}&entity_type={{ .filters.entity_type }}&entity_id={{ .filters.entity_id }}&ip={{ .filters.ip }}&status={{ .filters.status }}&from={{ .filters.from }}&to={{ .filters.to }}" class="button transparent circle"><i>chevron_left</i></a>{{ end }}
+        <span class="padding">Page {{ .pagination.Page }} / {{ .pagination.TotalPages }}</span>
+        {{ if lt .pagination.Page .pagination.TotalPages }}<a href="?page={{ add .pagination.Page 1 }}&actor={{ .filters.actor }}&action={{ .filters.action }}&entity_type={{ .filters.entity_type }}&entity_id={{ .filters.entity_id }}&ip={{ .filters.ip }}&status={{ .filters.status }}&from={{ .filters.from }}&to={{ .filters.to }}" class="button transparent circle"><i>chevron_right</i></a>{{ end }}
+    </nav>
+</div>
+{{ end }}
+</main>
+{{ template "admin_tail" . }}

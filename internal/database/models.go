@@ -309,6 +309,31 @@ type RecipeHistory struct {
 	ChangedAt   time.Time
 }
 
+// AuditLog is one append-only entry in the account and operation audit trail.
+// Actor fields are snapshots so entries stay meaningful after an account is
+// renamed or deleted. Metadata is a JSON object of allow-listed safe fields;
+// secrets are never stored.
+type AuditLog struct {
+	ID            uint      `gorm:"primaryKey"`
+	CreatedAt     time.Time `gorm:"index;not null"`
+	ActorType     string    `gorm:"size:30;not null;default:''"`
+	ActorID       uint      `gorm:"index"`
+	ActorUsername string    `gorm:"size:150;index"`
+	ActorRole     string    `gorm:"size:30"`
+	AuthMethod    string    `gorm:"size:30"`
+	IP            string    `gorm:"size:100;index"`
+	UserAgent     string    `gorm:"size:512"`
+	Action        string    `gorm:"size:120;not null;index"`
+	EntityType    string    `gorm:"size:60;index:idx_audit_entity,priority:1"`
+	EntityID      string    `gorm:"size:64;index:idx_audit_entity,priority:2"`
+	Summary       string    `gorm:"type:text"`
+	Metadata      string    `gorm:"type:text"`
+	Outcome       string    `gorm:"size:20;not null;default:success;index"`
+	HTTPStatus    int
+}
+
+func (AuditLog) TableName() string { return "audit_logs" }
+
 func HashedFilename(original string) (string, error) {
 	ext := filepath.Ext(original)
 	hash := sha256.Sum256([]byte(original + time.Now().String()))
