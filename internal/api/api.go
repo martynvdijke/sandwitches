@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
 	"github.com/martynvdijke/sandwitches-go/internal/utils"
@@ -120,11 +121,47 @@ func updateSettings(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
+	changed := []string{}
+	if input.SiteName != nil {
+		changed = append(changed, "site_name")
+	}
+	if input.SiteDescription != nil {
+		changed = append(changed, "site_description")
+	}
+	if input.Email != nil {
+		changed = append(changed, "email")
+	}
+	if input.AIConnectionPoint != nil {
+		changed = append(changed, "ai_connection_point")
+	}
+	if input.AIModel != nil {
+		changed = append(changed, "ai_model")
+	}
+	if input.AIAPIKey != nil && *input.AIAPIKey != "" && *input.AIAPIKey != secretMask {
+		changed = append(changed, "ai_api_key")
+	}
+	if input.LogLevel != nil {
+		changed = append(changed, "log_level")
+	}
+	if input.GotifyURL != nil {
+		changed = append(changed, "gotify_url")
+	}
+	if input.GotifyToken != nil && *input.GotifyToken != "" && *input.GotifyToken != secretMask {
+		changed = append(changed, "gotify_token")
+	}
+	if input.OTelEndpoint != nil {
+		changed = append(changed, "otel_endpoint")
+	}
+	if input.OTelEnabled != nil {
+		changed = append(changed, "otel_enabled")
+	}
 	s, err := UpdateSettings(database.DB, user, input)
 	if err != nil {
 		writeMutationError(c, err)
 		return
 	}
+	audit.Log(c, "settings.update", "settings", "1", "updated instance settings via API",
+		map[string]any{"changed_fields": changed, "log_level": s.LogLevel, "otel_enabled": s.OTelEnabled})
 	c.JSON(http.StatusOK, settingToDTO(s))
 }
 
@@ -306,6 +343,9 @@ func createRecipe(c *gin.Context) {
 		writeMutationError(c, err)
 		return
 	}
+	audit.Log(c, "recipe.create", "recipe", strconv.FormatUint(uint64(r.ID), 10),
+		user.Username+" created recipe "+r.Title,
+		map[string]any{"recipe_id": r.ID, "title": r.Title, "tags": input.Tags, "source": "api"})
 	c.JSON(http.StatusCreated, recipeToJSON(r))
 }
 
@@ -414,16 +454,50 @@ func updateRecipe(c *gin.Context) {
 		writeMutationError(c, err)
 		return
 	}
+	changed := []string{}
+	if input.Title != nil {
+		changed = append(changed, "title")
+	}
+	if input.Description != nil {
+		changed = append(changed, "description")
+	}
+	if input.Ingredients != nil {
+		changed = append(changed, "ingredients")
+	}
+	if input.Instructions != nil {
+		changed = append(changed, "instructions")
+	}
+	if input.Servings != nil {
+		changed = append(changed, "servings")
+	}
+	if input.Price != nil {
+		changed = append(changed, "price")
+	}
+	if input.Tags != nil {
+		changed = append(changed, "tags")
+	}
+	audit.Log(c, "recipe.update", "recipe", strconv.FormatUint(uint64(r.ID), 10),
+		user.Username+" updated recipe "+r.Title,
+		map[string]any{"recipe_id": r.ID, "title": r.Title, "changed_fields": changed, "source": "api"})
 	c.JSON(http.StatusOK, recipeToJSON(r))
 }
 
 func deleteRecipe(c *gin.Context) {
 	user := middleware.GetUser(c)
 	id, _ := strconv.Atoi(c.Param("id"))
+	var existing database.Recipe
+	_ = database.DB.First(&existing, id).Error
 	if err := DeleteRecipe(database.DB, user, uint(id)); err != nil {
 		writeMutationError(c, err)
 		return
 	}
+	actor := "anonymous"
+	if user != nil {
+		actor = user.Username
+	}
+	audit.Log(c, "recipe.delete", "recipe", strconv.Itoa(id),
+		actor+" deleted recipe "+existing.Title,
+		map[string]any{"recipe_id": id, "title": existing.Title, "source": "api"})
 	c.JSON(http.StatusNoContent, nil)
 }
 
@@ -541,6 +615,15 @@ func createRating(c *gin.Context) {
 		writeMutationError(c, err)
 		return
 	}
+	var recipe database.Recipe
+	_ = database.DB.First(&recipe, uint(id)).Error
+	title := recipe.Title
+	if title == "" {
+		title = "recipe #" + strconv.Itoa(id)
+	}
+	audit.Log(c, "recipe.rate", "recipe", strconv.Itoa(id),
+		user.Username+" rated "+title,
+		map[string]any{"recipe_id": id, "title": title, "score": score, "rating_id": rating.ID, "source": "api"})
 	c.JSON(http.StatusCreated, ratingToDTO(rating))
 }
 
@@ -667,6 +750,8 @@ func createTag(c *gin.Context) {
 		writeMutationError(c, err)
 		return
 	}
+	audit.Log(c, "tag.create", "tag", strconv.FormatUint(uint64(tag.ID), 10), "created tag "+tag.Name,
+		map[string]any{"tag_id": tag.ID, "name": tag.Name, "source": "api"})
 	c.JSON(http.StatusCreated, tagToDTO(tag))
 }
 
@@ -690,21 +775,30 @@ func updateTag(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
+	var existingTag database.Tag
+	_ = database.DB.First(&existingTag, id).Error
 	tag, err := UpdateTag(database.DB, user, uint(id), input.Name)
 	if err != nil {
 		writeMutationError(c, err)
 		return
 	}
+	audit.Log(c, "tag.update", "tag", strconv.FormatUint(uint64(tag.ID), 10),
+		"renamed tag "+existingTag.Name+" to "+tag.Name,
+		map[string]any{"tag_id": tag.ID, "old_name": existingTag.Name, "new_name": tag.Name, "source": "api"})
 	c.JSON(http.StatusOK, tagToDTO(tag))
 }
 
 func deleteTag(c *gin.Context) {
 	user := middleware.GetUser(c)
 	id, _ := strconv.Atoi(c.Param("id"))
+	var existing database.Tag
+	_ = database.DB.First(&existing, id).Error
 	if err := DeleteTag(database.DB, user, uint(id)); err != nil {
 		writeMutationError(c, err)
 		return
 	}
+	audit.Log(c, "tag.delete", "tag", strconv.Itoa(id), "deleted tag "+existing.Name,
+		map[string]any{"tag_id": id, "name": existing.Name, "source": "api"})
 	c.JSON(http.StatusNoContent, nil)
 }
 
@@ -758,6 +852,18 @@ func createOrder(c *gin.Context) {
 		writeMutationError(c, err)
 		return
 	}
+	lines := make([]map[string]any, 0, len(order.Items))
+	for _, item := range order.Items {
+		lines = append(lines, map[string]any{
+			"recipe_id": item.RecipeID,
+			"title":     item.Recipe.Title,
+			"quantity":  item.Quantity,
+			"price":     item.Price,
+		})
+	}
+	audit.Log(c, "order.create", "order", strconv.FormatUint(uint64(order.ID), 10),
+		user.Username+" placed order #"+strconv.FormatInt(int64(order.ID), 10)+" ("+audit.SummaryOrderLines(lines)+")",
+		map[string]any{"order_id": order.ID, "total": order.TotalPrice, "lines": lines, "source": "api"})
 	c.JSON(http.StatusCreated, orderToDTO(order))
 }
 
@@ -790,11 +896,20 @@ func updateOrderStatus(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
+	var existing database.Order
+	_ = database.DB.First(&existing, id).Error
 	order, err := UpdateOrderStatus(database.DB, user, uint(id), input.Status)
 	if err != nil {
 		writeMutationError(c, err)
 		return
 	}
+	actor := "admin"
+	if user != nil {
+		actor = user.Username
+	}
+	audit.Log(c, "order.status.update", "order", strconv.Itoa(id),
+		actor+" changed order #"+strconv.Itoa(id)+" status from "+existing.Status+" to "+order.Status,
+		map[string]any{"order_id": id, "order_user_id": order.UserID, "from_status": existing.Status, "to_status": order.Status, "source": "api"})
 	c.JSON(http.StatusOK, gin.H{"status": order.Status})
 }
 
@@ -848,6 +963,12 @@ func addToCartAPI(c *gin.Context) {
 		writeMutationError(c, err)
 		return
 	}
+	meta := map[string]any{"recipe_id": item.RecipeID, "title": item.Recipe.Title, "quantity": item.Quantity, "cart_item_id": item.ID, "source": "api"}
+	if item.Recipe.Price != nil {
+		meta["price"] = *item.Recipe.Price
+	}
+	audit.Log(c, "cart.item.add", "cart_item", strconv.FormatUint(uint64(item.ID), 10),
+		user.Username+" added "+item.Recipe.Title+" to cart (qty "+strconv.Itoa(item.Quantity)+")", meta)
 	c.JSON(http.StatusCreated, cartItemToDTO(item))
 }
 
@@ -863,20 +984,39 @@ func updateCartAPI(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, err.Error())
 		return
 	}
+	var existing database.CartItem
+	_ = database.DB.Preload("Recipe").Where("id = ?", id).First(&existing).Error
 	item, err := UpdateCartItem(database.DB, user, uint(id), input.Quantity)
 	if err != nil {
 		writeMutationError(c, err)
 		return
 	}
+	title := item.Recipe.Title
+	if title == "" {
+		title = existing.Recipe.Title
+	}
+	audit.Log(c, "cart.item.update", "cart_item", strconv.FormatUint(uint64(item.ID), 10),
+		user.Username+" updated "+title+" quantity to "+strconv.Itoa(input.Quantity),
+		map[string]any{"recipe_id": item.RecipeID, "title": title, "quantity": input.Quantity,
+			"previous_quantity": existing.Quantity, "cart_item_id": item.ID, "source": "api"})
 	c.JSON(http.StatusOK, cartItemToDTO(item))
 }
 
 func deleteCartAPI(c *gin.Context) {
 	user := middleware.GetUser(c)
 	id, _ := strconv.Atoi(c.Param("id"))
+	var existing database.CartItem
+	_ = database.DB.Preload("Recipe").Where("id = ?", id).First(&existing).Error
 	if err := RemoveCartItem(database.DB, user, uint(id)); err != nil {
 		writeMutationError(c, err)
 		return
 	}
+	actor := "anonymous"
+	if user != nil {
+		actor = user.Username
+	}
+	audit.Log(c, "cart.item.remove", "cart_item", strconv.Itoa(id),
+		actor+" removed "+existing.Recipe.Title+" from cart",
+		map[string]any{"recipe_id": existing.RecipeID, "title": existing.Recipe.Title, "quantity": existing.Quantity, "cart_item_id": id, "source": "api"})
 	c.JSON(http.StatusNoContent, nil)
 }

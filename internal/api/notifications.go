@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
 	"github.com/martynvdijke/sandwitches-go/internal/notifications"
@@ -90,6 +92,13 @@ func registerDeviceToken(c *gin.Context) {
 		writeMutationError(c, err)
 		return
 	}
+	platform := input.Platform
+	if platform == "" {
+		platform = "android"
+	}
+	// Never record the FCM token itself, only that a device was registered.
+	audit.Log(c, "device_token.register", "user", strconv.FormatUint(uint64(user.ID), 10),
+		user.Username+" registered a push device ("+platform+")", map[string]any{"platform": platform})
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"registered": true}})
 }
 
@@ -113,6 +122,9 @@ func unregisterDeviceToken(c *gin.Context) {
 		writeMutationError(c, err)
 		return
 	}
+	// Never record the FCM token itself.
+	audit.Log(c, "device_token.unregister", "user", strconv.FormatUint(uint64(user.ID), 10),
+		user.Username+" unregistered a push device", nil)
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"removed": true}})
 }
 
@@ -164,6 +176,13 @@ func updateNotificationPreferences(c *gin.Context) {
 		writeMutationError(c, err)
 		return
 	}
+	audit.Log(c, "notification.preferences.update", "user", strconv.FormatUint(uint64(user.ID), 10),
+		user.Username+" updated notification preferences", map[string]any{
+			"notify_new_recipes": prefs["notify_new_recipes"],
+			"notify_new_orders":  prefs["notify_new_orders"],
+			"notify_web":         prefs["notify_web"],
+			"notify_push":        prefs["notify_push"],
+		})
 	c.JSON(http.StatusOK, notificationPreferences(gin.H{
 		"notify_new_recipes": prefs["notify_new_recipes"],
 		"notify_new_orders":  prefs["notify_new_orders"],

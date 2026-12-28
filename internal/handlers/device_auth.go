@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/config"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
@@ -305,6 +306,9 @@ func DeviceAuthStart(c *gin.Context) {
 		return
 	}
 
+	audit.Log(c, "auth.device.start", "device", "", "device pairing started for "+deviceName,
+		map[string]any{"device_name": deviceName, "expires_at": row.ExpiresAt})
+
 	verificationURI := devicePageBase(c) + "/auth/device"
 	c.JSON(http.StatusOK, deviceStartResponse{
 		DeviceCode:              deviceCode,
@@ -447,6 +451,9 @@ func DeviceAuthPoll(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "session_error"})
 			return
 		}
+		audit.LogForUser(c, &user, "device", "auth.device.login", "user", strconv.FormatUint(uint64(user.ID), 10),
+			user.Username+" signed in from paired device "+row.DeviceName, audit.OutcomeSuccess,
+			map[string]any{"device_name": row.DeviceName})
 		token := sessionCookieValue(c)
 		expiresIn := int(config.DefaultSessionTTL.Seconds())
 		c.JSON(http.StatusOK, gin.H{
@@ -634,6 +641,7 @@ func DeviceApprove(c *gin.Context) {
 	}
 	if res.RowsAffected == 1 {
 		deviceApproveSuccess(key)
+		audit.Log(c, "auth.device.approve", "device", "", user.Username+" approved a device sign-in", nil)
 		c.Redirect(http.StatusSeeOther, "/auth/device?code="+url.QueryEscape(code)+"&status=approved")
 		return
 	}
@@ -668,6 +676,7 @@ func DeviceApprove(c *gin.Context) {
 	}
 	if row.UserID != nil && *row.UserID == user.ID && row.ApprovedAt != nil {
 		deviceApproveSuccess(key)
+		audit.Log(c, "auth.device.approve", "device", "", user.Username+" re-confirmed a device sign-in", nil)
 		c.Redirect(http.StatusSeeOther, "/auth/device?code="+url.QueryEscape(code)+"&status=approved")
 		return
 	}
@@ -699,6 +708,7 @@ func DeviceDeny(c *gin.Context) {
 		return
 	}
 	if res.RowsAffected == 1 {
+		audit.Log(c, "auth.device.deny", "device", "", user.Username+" denied a device sign-in", nil)
 		c.Redirect(http.StatusSeeOther, "/auth/device?code="+url.QueryEscape(code)+"&status=denied")
 		return
 	}

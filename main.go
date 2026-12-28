@@ -20,6 +20,7 @@ import (
 	"github.com/gin-contrib/sessions/cookie"
 	"github.com/gin-gonic/gin"
 	"github.com/martynvdijke/sandwitches-go/internal/api"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/config"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/demo"
@@ -157,6 +158,9 @@ func setupRouter(cfg *config.Config, tel *telemetry.Telemetry) *gin.Engine {
 	}
 
 	router := gin.New()
+	if err := middleware.ConfigureTrustedProxies(router, cfg.TrustedProxies); err != nil {
+		log.Printf("Warning: could not configure trusted proxies: %v", err)
+	}
 	if h := tel.GinMiddleware(); h != nil {
 		router.Use(h)
 	}
@@ -352,7 +356,7 @@ func setupRouter(cfg *config.Config, tel *telemetry.Telemetry) *gin.Engine {
 	// personal tokens in api_tokens (owning user + scopes). Registered before the
 	// browser-session, CSRF and SPA/static fallback middleware so cookies,
 	// CSRF tokens and OIDC redirects never apply to this route.
-	router.Any("/api/mcp", middleware.MCPAuth(), mcp.NewHandler(database.DB).Handle)
+	router.Any("/api/mcp", audit.Middleware(), middleware.MCPAuth(), mcp.NewHandler(database.DB).Handle)
 
 	router.Use(middleware.OptionalAuth())
 	renewalInterval := sessionTTL / 4
@@ -363,6 +367,7 @@ func setupRouter(cfg *config.Config, tel *telemetry.Telemetry) *gin.Engine {
 		renewalInterval = time.Hour
 	}
 	router.Use(middleware.RefreshSession(renewalInterval))
+	router.Use(audit.Middleware())
 
 	// Legal pages must stay readable without an account. They are registered
 	// before the CSRF group so anonymous store reviewers do not get a session
@@ -476,9 +481,12 @@ func setupRouter(cfg *config.Config, tel *telemetry.Telemetry) *gin.Engine {
 
 			admin.GET("/logs", handlers.AdminLogs)
 			admin.POST("/logs", handlers.AdminLogs)
+			admin.GET("/audit", handlers.AdminAuditLogs)
 			admin.GET("/tasks", handlers.AdminTasks)
 		}
 	}
+
+	router.GET("/api/admin/audit", middleware.StaffRequired(), handlers.AdminAuditAPI)
 
 	// Account deletion: authenticate before CSRF so signed-out users are
 	// redirected to login instead of getting a bare 403.

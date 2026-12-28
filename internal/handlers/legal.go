@@ -3,11 +3,13 @@ package handlers
 import (
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
 	"github.com/martynvdijke/sandwitches-go/internal/account"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/config"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
@@ -184,8 +186,12 @@ func DeleteAccount(c *gin.Context) {
 		return
 	}
 
+	uid := strconv.FormatUint(uint64(user.ID), 10)
 	confirm := strings.TrimSpace(c.PostForm("confirm"))
 	if confirm != user.Username {
+		audit.LogOutcome(c, "account.delete.failure", "user", uid,
+			user.Username+" tried to delete their account with the wrong confirmation", audit.OutcomeFailure,
+			map[string]any{"reason": "confirmation_mismatch"})
 		utils.AddFlash(c, "error", "Type your username exactly to confirm account deletion.")
 		c.Redirect(http.StatusFound, "/settings")
 		return
@@ -194,14 +200,22 @@ func DeleteAccount(c *gin.Context) {
 	err := account.New(database.DB).Delete(user.ID)
 	switch err {
 	case nil:
+		audit.LogForUser(c, user, "", "account.delete", "user", uid,
+			user.Username+" deleted their account", audit.OutcomeSuccess, nil)
 		session := sessions.Default(c)
 		session.Clear()
 		_ = session.Save()
 		c.Redirect(http.StatusFound, "/account/delete?deleted=1")
 	case account.ErrLastSuperuser:
+		audit.LogOutcome(c, "account.delete.failure", "user", uid,
+			user.Username+" could not delete the last superuser account", audit.OutcomeDenied,
+			map[string]any{"reason": "last_superuser"})
 		utils.AddFlash(c, "error", "This is the last superuser account. Promote another account before deleting it.")
 		c.Redirect(http.StatusFound, "/settings")
 	case account.ErrDemoAccount:
+		audit.LogOutcome(c, "account.delete.failure", "user", uid,
+			user.Username+" could not delete the shared demo account", audit.OutcomeDenied,
+			map[string]any{"reason": "demo_account"})
 		utils.AddFlash(c, "error", "The demo account cannot be deleted.")
 		c.Redirect(http.StatusFound, "/settings")
 	case account.ErrNotFound:
@@ -210,6 +224,9 @@ func DeleteAccount(c *gin.Context) {
 		_ = session.Save()
 		c.Redirect(http.StatusFound, "/account/delete?deleted=1")
 	default:
+		audit.LogOutcome(c, "account.delete.failure", "user", uid,
+			user.Username+" account deletion failed", audit.OutcomeFailure,
+			map[string]any{"reason": "server_error"})
 		utils.AddFlash(c, "error", "The account could not be deleted. Please try again.")
 		c.Redirect(http.StatusFound, "/settings")
 	}

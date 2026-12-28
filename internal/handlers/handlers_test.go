@@ -18,6 +18,7 @@ import (
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-contrib/sessions/cookie"
 	"github.com/gin-gonic/gin"
+	"github.com/martynvdijke/sandwitches-go/internal/audit"
 	"github.com/martynvdijke/sandwitches-go/internal/config"
 	"github.com/martynvdijke/sandwitches-go/internal/database"
 	"github.com/martynvdijke/sandwitches-go/internal/middleware"
@@ -50,9 +51,11 @@ func setupTestServer(t *testing.T) (*httptest.Server, func()) {
 	os.MkdirAll(tmp+"/media", 0755)
 
 	r := gin.New()
+	_ = middleware.ConfigureTrustedProxies(r, "none")
 	store := cookie.NewStore([]byte("test-secret-key"))
 	r.Use(sessions.Sessions("sandwitches_session", store))
 	r.Use(middleware.OptionalAuth())
+	r.Use(audit.Middleware())
 
 	r.SetFuncMap(template.FuncMap{
 		"add":      func(a, b int) int { return a + b },
@@ -226,9 +229,12 @@ func setupTestServer(t *testing.T) (*httptest.Server, func()) {
 			admin.POST("/settings", AdminSettings)
 			admin.GET("/logs", AdminLogs)
 			admin.POST("/logs", AdminLogs)
+			admin.GET("/audit", AdminAuditLogs)
 			admin.GET("/tasks", AdminTasks)
 		}
 	}
+
+	r.GET("/api/admin/audit", middleware.StaffRequired(), AdminAuditAPI)
 
 	srv := httptest.NewServer(r)
 
