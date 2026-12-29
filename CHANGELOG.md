@@ -1,3 +1,5 @@
+## [3.28.1](https://github.com/martynvdijke/sandwitches/compare/v3.28.0...v3.28.1) (2026-12-29)
+
 # [3.28.0](https://github.com/martynvdijke/sandwitches/compare/v3.27.1...v3.28.0) (2026-12-29)
 
 
