@@ -1,3 +1,10 @@
+# [3.28.0](https://github.com/martynvdijke/sandwitches/compare/v3.27.1...v3.28.0) (2026-12-29)
+
+
+### Features
+
+* **mobile:** save recipe pictures to device gallery ([#255](https://github.com/martynvdijke/sandwitches/issues/255)) ([47c7768](https://github.com/martynvdijke/sandwitches/commit/47c7768cb4dda859841ff99ec1ed3d5f43f422aa))
+
 ## [3.27.1](https://github.com/martynvdijke/sandwitches/compare/v3.27.0...v3.27.1) (2026-12-28)
 
 # [3.27.0](https://github.com/martynvdijke/sandwitches/compare/v3.26.5...v3.27.0) (2026-12-28)
