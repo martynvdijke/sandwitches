@@ -23,6 +23,14 @@ When no keystore is present, release builds fall back to the debug key so local
 `flutter run --release` keeps working. F-Droid removes the signing config
 entirely and signs the APK with its own key.
 
+## Saving recipe pictures
+
+Recipe cards in the home feed and the recipe detail hero show a save button
+that downloads the full-size picture through the app's authenticated Dio
+client and writes it to the device gallery with `gal`. Android 10 and newer
+uses MediaStore; Android 10 and older request the legacy storage permission
+declared in `android/app/src/main/AndroidManifest.xml`.
+
 ## F-Droid
 
 See [`../fdroid/README.md`](../fdroid/README.md) for the submission recipe.

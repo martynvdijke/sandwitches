@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Required for the app to talk to the Sandwitches API in release builds. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Android 10 and below need legacy storage permission to save pictures to the gallery. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <!-- Android 13+ runtime permission for showing notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
