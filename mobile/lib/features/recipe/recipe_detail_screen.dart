@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/providers.dart';
 import '../../core/models.dart';
+import 'save_recipe_picture_button.dart';
 
 class RecipeDetailScreen extends ConsumerStatefulWidget {
   final int recipeId;
@@ -33,7 +34,10 @@ class _DetailState extends ConsumerState<RecipeDetailScreen> {
           if (recipe==null) { recipe=r; targetServings=r.servings; }
           final ingLines = r.ingredients.split('\n').where((e)=>e.trim().isNotEmpty).toList();
           return ListView(padding: const EdgeInsets.all(12), children:[
-            if (r.image.isNotEmpty) CachedNetworkImage(imageUrl: buildThumbUrl(base, r.image, w:800), height:200, width: double.infinity, fit: BoxFit.cover, errorWidget: (c,s,e)=> Container(color: Colors.grey[300], height:200, child: const Icon(Icons.broken_image))),
+            if (r.image.isNotEmpty) Stack(children:[
+              CachedNetworkImage(imageUrl: buildThumbUrl(base, r.image, w:800), height:200, width: double.infinity, fit: BoxFit.cover, errorWidget: (c,s,e)=> Container(color: Colors.grey[300], height:200, child: const Icon(Icons.broken_image))),
+              Positioned(top: 8, right: 8, child: SaveRecipePictureButton(recipe: r, buttonSize: 40, iconSize: 22)),
+            ]),
             const SizedBox(height:8),
             Text(r.title, style: Theme.of(context).textTheme.headlineSmall),
             Text(r.description),

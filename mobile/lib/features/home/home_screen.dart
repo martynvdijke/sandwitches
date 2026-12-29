@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../core/models.dart';
 import '../../core/roles.dart';
 import '../../theme/theme_provider.dart';
+import '../recipe/save_recipe_picture_button.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -94,7 +95,17 @@ class _HomeState extends ConsumerState<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (r.image.isNotEmpty) _thumb(r),
+                        if (r.image.isNotEmpty)
+                          Stack(
+                            children: [
+                              _thumb(r),
+                              Positioned(
+                                top: 8,
+                                right: 8,
+                                child: SaveRecipePictureButton(recipe: r),
+                              ),
+                            ],
+                          ),
                         ListTile(
                           title: Text('Recipe of the Day: ${r.title}'),
                           subtitle: Text(
@@ -177,14 +188,29 @@ class _HomeState extends ConsumerState<HomeScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
-                              child: r.image.isEmpty
-                                  ? Container(
-                                      color: Colors.grey[300],
-                                      child: const Center(
-                                        child: Icon(Icons.image),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  r.image.isEmpty
+                                      ? Container(
+                                          color: Colors.grey[300],
+                                          child: const Center(
+                                            child: Icon(Icons.image),
+                                          ),
+                                        )
+                                      : _thumb(r),
+                                  if (r.image.isNotEmpty)
+                                    Positioned(
+                                      top: 4,
+                                      right: 4,
+                                      child: SaveRecipePictureButton(
+                                        recipe: r,
+                                        buttonSize: 32,
+                                        iconSize: 18,
                                       ),
-                                    )
-                                  : _thumb(r),
+                                    ),
+                                ],
+                              ),
                             ),
                             Padding(
                               padding: const EdgeInsets.all(8),
